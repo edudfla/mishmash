@@ -195,9 +195,8 @@ static thread_profiler_t* find_thread_context(void)
 //      allows to store the destination address in the stack).
 //
 #define ISR_LIKE_SIZE_WITH_EXTRA (16*8)
-#define ISR_LIKE_DISCARD_EXTRA_1 "\tadd $0x8,%%rsp\n"
 //
-// Undo the ISR_LIKE_SAVE_STATE plus:
+// Undo the ISR_LIKE_SAVE_STATE:
 //
 #define ISR_LIKE_RESTORE_STATE \
     asm volatile ( \
@@ -215,6 +214,7 @@ static thread_profiler_t* find_thread_context(void)
         "\tpop %%rdx\n" \
         "\tpop %%rsi\n" \
         "\tpop %%rdi\n" \
+        "\tpopfq\n" \
         : \
     )
 //------------------------------------------------------------------------------
@@ -333,7 +333,6 @@ void profiler_prologue(int function_index)
         );
         ISR_LIKE_RESTORE_STATE;     // Restore the register values
         asm volatile (
-            ISR_LIKE_DISCARD_EXTRA_1
             "\tpop %%rbp\n"
             "\tret\n"               // A jmp disguised as a ret.
                                     // This goes to the original function.
@@ -384,92 +383,12 @@ void profiler_prologue(int function_index)
     );
     ISR_LIKE_RESTORE_STATE;     // Restore the register values
     asm volatile (
-        ISR_LIKE_DISCARD_EXTRA_1
         "\npop %%rbp\n"
         "\tret\n"               // A jmp disguised as a ret.
                                 // This goes to the original function.
         :
     );
-#if 0
-    1. main calls object_a->usec_sleep_inline
-        rsp -= 8;
-        *rsp = next line in main
-    2. _ZNK17lib_a_cpp_class_b17usec_sleep_inlineEm
-        rsp -= 8;
-        *rsp = rbp;
-        rbp = rsp;
-        rsp -= 8 x 14; // isr save state
-        rsp -= 8;
-        *rsp = next line in _ZNK17lib_a_cpp_class_b17usec_sleep_inlineEm
-    3. profiler_prologue
-        rsp -= 8;
-        *rsp = rbp;
-        rbp = rsp; //
-
-rbp     *rbp
-0 +0      rsp on entry in profiler_prologue
-1 +8      return address to _ZNK17lib_a_cpp_class_b17usec_sleep_inlineEm
-2 +16     backup r15
-3 +24     backup r14
-4 +32     backup r13
-5 +40     backup r12
-6 +48     backup r11
-7 +56     backup r10
-8 +64     backup r9
-9 +72     backup r8
-10 +80     backup rax
-11 +88     backup rbx
-12 +96     backup rcx
-13 +104    backup rdx
-14 +112    backup rsi
-15 +120    backup rdi
-16 +128    return address to next line in main
-17 +136    rsp on entry in 
-
-disassemble *(uint64_t*)($rbp+8) - ok (_ZNK17lib_a_cpp_class_b17usec_sleep_inlineEm)
-disassemble *(uint64_t*)($rbp+128) - ok (main)
-disassemble *(uint64_t*)(*(uint64_t*)($rbp)) - ok??? (main)
-
-disassemble *(uint64_t*)(*(uint64_t*)($rbp) + 8) -ok (main)
-#endif
 }
-//------------------------------------------------------------------------------
-#define ISR_LIKE_SAVE_STATE_EPILOGUE \
-    asm volatile ( \
-        "\tpush %%rdi\n" \
-        "\tpush %%rsi\n" \
-        "\tpush %%rdx\n" \
-        "\tpush %%rcx\n" \
-        "\tpush %%rbx\n" \
-        "\tpush %%rax\n" \
-        "\tpush %%r8\n" \
-        "\tpush %%r9\n" \
-        "\tpush %%r10\n" \
-        "\tpush %%r11\n" \
-        "\tpush %%r12\n" \
-        "\tpush %%r13\n" \
-        "\tpush %%r14\n" \
-        "\tpush %%r15\n" \
-        : \
-    )
-#define ISR_LIKE_RESTORE_STATE_EPILOGUE \
-    asm volatile ( \
-        "\tpop %%r15\n" \
-        "\tpop %%r14\n" \
-        "\tpop %%r13\n" \
-        "\tpop %%r12\n" \
-        "\tpop %%r11\n" \
-        "\tpop %%r10\n" \
-        "\tpop %%r9\n" \
-        "\tpop %%r8\n" \
-        "\tpop %%rax\n" \
-        "\tpop %%rbx\n" \
-        "\tpop %%rcx\n" \
-        "\tpop %%rdx\n" \
-        "\tpop %%rsi\n" \
-        "\tpop %%rdi\n" \
-        : \
-    )
 void profiler_epilogue_0()
 {
     struct timespec last_exit_ts;
@@ -523,10 +442,6 @@ void profiler_epilogue()
     //
     profiler_epilogue_0();
     ISR_LIKE_RESTORE_STATE;    // Restore the register values
-    asm volatile (
-        ISR_LIKE_DISCARD_EXTRA_1
-        :
-    );
     //
     // Nothing necessary here.
     // GCC will automatically add the required code:

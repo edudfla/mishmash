@@ -8,12 +8,12 @@ function check_registers -a gdb_output line_begin_before line_end_before line_be
         (sed -n -e (math $line_begin_before + 1),(math $line_end_before - 1)p $gdb_output | sort | psub) \
         (sed -n -e (math $line_begin_after + 1),(math $line_end_after - 1)p $gdb_output | sort | psub))
     set -l registers_in_diff (printf '%s\n' $registers_diff | while read -t -a a; echo $a[1]; end | sort | uniq)
-    set -l remaining_registers 4
-    for ignored_register in eflags rbp rip rsp
+    set -l ignored_registers_count 0
+    for ignored_register in rbp rip rsp
         contains $ignored_register $registers_in_diff
-            and set remaining_registers (math $remaining_registers - 1)
+            and set ignored_registers_count (math $ignored_registers_count + 1)
     end
-    test 0 -eq $remaining_registers
+    test $ignored_registers_count -eq (math (count $registers_diff) / 2)
     set -l result $status
     test 0 -eq $result
         and echo -n PASS

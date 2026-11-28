@@ -3,7 +3,7 @@
 #define ISR_LIKE_SAVE_STATE \
     asm volatile ( \
         "\tpush %%rbp\n" \
-        "\tpush %%rbp\n" \
+        "\tpushfq\n" \
         "\tpush %%rdi\n" \
         "\tpush %%rsi\n" \
         "\tpush %%rdx\n" \
