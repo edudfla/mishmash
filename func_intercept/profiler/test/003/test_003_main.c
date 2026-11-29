@@ -9,7 +9,6 @@ To enable support for probing (macro DTRACE_PROBE):
 #   define _GNU_SOURCE
 #endif
 #include <dlfcn.h>
-#include "test_003_lib.h"
 int main()
 {
     dlopen("libtest_003_lib.so", RTLD_NOW);
