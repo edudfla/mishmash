@@ -89,7 +89,7 @@ static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
     pid_t pid = getpid();
     snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
         program_invocation_short_name, getpid(), thread_id);
-    mkstemps(csv_path, 4);
+    int result = mkstemps(csv_path, 4);
     t_p->csv = fopen(csv_path, "w");
     return t_p;
 }

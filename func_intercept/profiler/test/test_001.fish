@@ -31,13 +31,15 @@ function check_stack -a gdb_output line_begin_before line_end_before line_begin_
     # the offset of the return address and frame pointer already taken
     # into account.
     #
-    test 0 -eq (comm -3 \
+    set -l stack_diff (comm -3 \
         (sed -n -e (math $line_begin_before + 1),(math $line_end_before - 1)p $gdb_output | sort | psub) \
-        (sed -n -e (math $line_begin_after + 1),(math $line_end_after - 1)p $gdb_output | sort | psub) |
-        wc -l)
+        (sed -n -e (math $line_begin_after + 1),(math $line_end_after - 1)p $gdb_output | sort | psub))
+    test 0 -eq (count $stack_diff)
         and echo -n PASS
         or echo -n FAIL
     echo " - $description"
+    test 0 -ne (count $stack_diff)
+        and printf '%s\n' $stack_diff
 end
 #-------------------------------------------------------------------------------
 function check_data -a work_dir ts_i ts_f
@@ -75,16 +77,31 @@ function main -a work_dir
         set work_dir (mktemp --directory --tmpdir)
         trap "rm -f -r $work_dir" EXIT INT QUIT TERM
     end
-    set -l global_cflags -ggdb -O0
-    gcc $test_dir/test_001_profiler.c $global_cflags -static -I$source_dir -c -o $work_dir/test_001_profiler.o
+    # set -l global_cflags -ggdb -O0
+    #
+    # There is not need for debug info with DTRACE_PROBE.
+    # For this test to work properly all artifacts *MUST* be compiled
+    # *WITHOUT* optimization.
+    # When the optimization level is anything above zero the frame pointer is
+    # omitted.
+    # When the optimization level is anything above zero the frame pointer
+    # compiler options are not taken into account.
+    # The profiler requires the frame pointer.
+    # The test of the dump of the stack to needs to be aware of the
+    # presence or absence of stack frame in the library that contains the
+    # profiled function.
+    #
+    set -l profiler_cflags -O0 # -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
+    set -l global_cflags -O1 # -f-omit-frame-pointer -m-omit-leaf-frame-pointer
+    gcc $global_cflags $profiler_cflags $test_dir/test_001_profiler.c -static -I$source_dir -c -o $work_dir/test_001_profiler.o
         or return 1
     ar rcs $work_dir/test_001_profiler.a $work_dir/test_001_profiler.o
         or return 1
     set -l PROFILER_DATA_DIR $work_dir
     set -l PROFILER_FLUSH_EVERY_RECORD 1
-    gcc $source_dir/profiler.c $work_dir/test_001_profiler.a $global_cflags -fPIC -shared -I$source_dir -o $work_dir/libprofiler.so -DPROFILER_DATA_DIR=$PROFILER_DATA_DIR -DPROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD
+    gcc $global_cflags $profiler_cflags $source_dir/profiler.c $work_dir/test_001_profiler.a -fPIC -shared -I$source_dir -o $work_dir/libprofiler.so -DPROFILER_DATA_DIR=$PROFILER_DATA_DIR -DPROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD
         or return 1
-    gcc  $test_dir/test_001_lib.c $global_cflags -fPIC -shared -o $work_dir/libtest_001_lib.so
+    gcc $global_cflags $test_dir/test_001_lib.c -fPIC -shared -o $work_dir/libtest_001_lib.so
         or return 1
     gcc $global_cflags $test_dir/test_001_main.c -ltest_001_lib -L$work_dir -I$test_dir -o $work_dir/test_001_main
         or return 1
