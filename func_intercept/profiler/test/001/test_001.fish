@@ -57,14 +57,18 @@ function check_data -a work_dir ts_i ts_f
         echo -n FAIL - profiler data line does not contain three items
         return 1
     end
-    if test \
-        $a[1] -ne 1 -o
-        $a[2] -lt $ts_i -o
-        $a[2] -gt $ts_f -o
-        $a[3] -lt $ts_i -o
-        $a[4] -lt $ts_i -o
-        $a[4] -lt $a[3]
-        echo -n FAIL - profiler data inconsistent
+    set -l error_mask 0
+    test -z "$a[1]"; and set error_mask (math $error_mask + 1)
+    test -z "$a[2]"; and set error_mask (math $error_mask + 2)
+    test -z "$a[3]"; and set error_mask (math $error_mask + 4)
+    test "$a[1]" -ne 1; and set error_mask (math $error_mask + 8)
+    test "$a[2]" -lt $ts_i; and set error_mask (math $error_mask + 16)
+    test "$a[2]" -gt $ts_f; and set error_mask (math $error_mask + 32)
+    test "$a[3]" -lt $ts_i; and set error_mask (math $error_mask + 64)
+    test "$a[3]" -gt $ts_f; and set error_mask (math $error_mask + 128)
+    test "$a[3]" -lt "$a[2]"; and set error_mask (math $error_mask + 256)
+    if test 0 -ne $error_mask
+        echo FAIL - profiler data inconsistent: $error_mask
         return 1
     end
     echo PASS - data consistency
@@ -113,7 +117,7 @@ function main -a work_dir
     set -l gdb_output $work_dir/gdb_output.txt
     set -l ts_i (date +%s%N)
     gdb --command=$test_dir/test_001.gdb --batch --args $work_dir/test_001_main 2>/dev/null > $gdb_output
-    set -l tf_i (date +%s%N)
+    set -l ts_f (date +%s%N)
     set -l test_001_probe_ (rg -I -n -o -r '' --field-match-separator= -e '(?-u)^test_001_probe_' $gdb_output)
     check_registers $gdb_output $test_001_probe_[1] $test_001_probe_[2] $test_001_probe_[5] $test_001_probe_[6] "registers on entry"
     check_stack $gdb_output $test_001_probe_[3] $test_001_probe_[4] $test_001_probe_[7] $test_001_probe_[8] "stack on entry"
