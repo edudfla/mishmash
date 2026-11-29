@@ -72,7 +72,7 @@ end
 #-------------------------------------------------------------------------------
 function main -a work_dir
     set -l test_dir (readlink -f (status dirname))
-    set -l source_dir (path dirname $test_dir)/source
+    set -l source_dir (path dirname $test_dir | path dirname)/source
     if not test -n "$work_dir" -a -d "$work_dir" -a -w "$work_dir"
         set work_dir (mktemp --directory --tmpdir)
         trap "rm -f -r $work_dir" EXIT INT QUIT TERM
