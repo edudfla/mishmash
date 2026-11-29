@@ -41,7 +41,7 @@ static size_t profiled_threads_length = 0;
 static thread_profiler_t *profiled_threads = NULL;
 static pthread_mutex_t profiled_threads_mutex;
 //------------------------------------------------------------------------------
-void __attribute__ ((constructor)) setup_lib_a_ld_preload()
+void __attribute__ ((constructor)) setup_profiler()
 {
     intercepted_function_t *i_f = &(intercepted_functions[0]);
     while (i_f->function_index != 0) {
@@ -54,7 +54,7 @@ void __attribute__ ((constructor)) setup_lib_a_ld_preload()
     pthread_mutex_init(&profiled_threads_mutex, NULL);
 }
 //------------------------------------------------------------------------------
-void __attribute__((destructor)) teardown_lib_a_ld_preload()
+void __attribute__((destructor)) teardown_profiler()
 {
     //
     // TODO: confirm if this destructor is actually invoked.

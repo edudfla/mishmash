@@ -118,8 +118,8 @@ function main -a work_dir
     # The test is unstable because of that.
     # Maybe it has to do with optimization.
     #
-    #gdb --command=(echo -e "set breakpoint pending on\nset disassemble-next-line on\nbreak test_002_main.c:12\nbreak profiler.c:335" | psub) --args $work_dir/test_002_main
-    #return 1
+    # gdb --command=(echo -e "set breakpoint pending on\nset disassemble-next-line on\nbreak test_002_main.c:12\nbreak profiler.c:335" | psub) --args $work_dir/test_002_main
+    # return 1
 
     set -l ts_i (date +%s%N)
     set -l gdb_output $work_dir/gdb_output.txt
