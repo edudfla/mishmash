@@ -28,18 +28,25 @@ extern char *program_invocation_short_name;
 extern intercepted_function_t intercepted_functions[];
 //------------------------------------------------------------------------------
 typedef struct {
+#if 0 == PROFILE_LIST_INCREASE
+#else
     pid_t thread_id;
     pthread_t thread_self;
+#endif
     int function_index;
     void *actual_return_address;
     struct timespec last_entry_ts;
     FILE *csv;
 } thread_profiler_t;
 //------------------------------------------------------------------------------
+#if 0 == PROFILE_LIST_INCREASE
+static thread_profiler_t profiled_thread = {0};
+#else
 static size_t number_active_profiled_threads = 0;
 static size_t profiled_threads_length = 0;
 static thread_profiler_t *profiled_threads = NULL;
 static pthread_mutex_t profiled_threads_mutex;
+#endif
 //------------------------------------------------------------------------------
 void __attribute__ ((constructor)) setup_profiler()
 {
@@ -48,14 +55,27 @@ void __attribute__ ((constructor)) setup_profiler()
         i_f->function_target = dlsym(RTLD_NEXT, i_f->function_name);
         ++ i_f;
     }
+#if 0 == PROFILE_LIST_INCREASE
+    char csv_path[1024];
+    pid_t pid = getpid();
+    snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
+        program_invocation_short_name, getpid(), gettid());
+    int result = mkstemps(csv_path, 4);
+    profiled_thread.csv = fopen(csv_path, "w");
+#else
     number_active_profiled_threads = 0;
     profiled_threads_length = PROFILE_LIST_INCREASE;
     profiled_threads = calloc(profiled_threads_length, sizeof(thread_profiler_t));
     pthread_mutex_init(&profiled_threads_mutex, NULL);
+#endif
 }
 //------------------------------------------------------------------------------
 void __attribute__((destructor)) teardown_profiler()
 {
+#if 0 == PROFILE_LIST_INCREASE
+    fflush(profiled_thread.csv);
+    fclose(profiled_thread.csv);
+#else
     //
     // TODO: confirm if this destructor is actually invoked.
     //
@@ -79,7 +99,11 @@ void __attribute__((destructor)) teardown_profiler()
     // free(profiled_threads);
     pthread_mutex_unlock(&profiled_threads_mutex);
     // pthread_mutex_destroy(&profiled_threads_mutex);
+#endif
 }
+#if 0 == PROFILE_LIST_INCREASE
+#define find_thread_context() (&profiled_thread)
+#else
 //------------------------------------------------------------------------------
 static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
 {
@@ -168,6 +192,7 @@ static thread_profiler_t* find_thread_context(void)
     number_active_profiled_threads ++;
     return setup_thread(thread_id, &(profiled_threads[number_active_profiled_threads - 1]));
 }
+#endif
 //------------------------------------------------------------------------------
 //
 // During tests it was seen the exception like:
