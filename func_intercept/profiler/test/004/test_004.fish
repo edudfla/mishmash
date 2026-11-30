@@ -1,0 +1,48 @@
+#!/usr/bin/env fish
+#-------------------------------------------------------------------------------
+function main -a work_dir
+    set -l test_dir (readlink -f (status dirname))
+    set -l source_dir (path dirname $test_dir | path dirname)/source
+    if not test -n "$work_dir" -a -d "$work_dir" -a -w "$work_dir"
+        set work_dir (mktemp --directory --tmpdir)
+        trap "rm -f -r $work_dir" EXIT INT QUIT TERM
+    end
+    set -l profiler_cflags -O0 # -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
+    set -l global_cflags -O # -f-omit-frame-pointer -m-omit-leaf-frame-pointer
+    gcc $global_cflags $profiler_cflags $test_dir/test_004_profiler.c -static -I$source_dir -c -o $work_dir/test_004_profiler.o
+        or return 1
+    ar rcs $work_dir/test_004_profiler.a $work_dir/test_004_profiler.o
+        or return 1
+    set -l PROFILER_DATA_DIR $work_dir
+    set -l PROFILER_FLUSH_EVERY_RECORD 1
+    gcc $global_cflags $profiler_cflags $source_dir/profiler.c $work_dir/test_004_profiler.a -fPIC -shared -I$source_dir -o $work_dir/libprofiler.so -DPROFILER_DATA_DIR=$PROFILER_DATA_DIR -DPROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD
+        or return 1
+    gcc $global_cflags $test_dir/test_004_lib.c -fPIC -shared -o $work_dir/libtest_004_lib.so
+        or return 1
+    gcc $global_cflags $test_dir/test_004_main.c -ltest_004_lib -L$work_dir -I$test_dir -o $work_dir/test_004_main
+        or return 1
+    set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
+    set -lx LD_PRELOAD $work_dir/libprofiler.so
+    set -lx test_004_main_output $work_dir/test_004_main_output.txt 
+    $work_dir/test_004_main 1000 10000 > $test_004_main_output
+    set -l whole_data $work_dir/whole_data.csv
+    paste -d , $test_004_main_output (ls -1 -t $work_dir/profiler-test_004_main-*-*-*.csv)[1] > $whole_data
+    set -l a (sqlite3 ":memory:" \
+        "create table t(a int, b int, c int, d int, e int, f int, g int);" \
+        ".import --csv '$whole_data' t" \
+        "with
+            a as (select c - b as t_outer, g - f as t_inner, d as t_sleep from t),
+            b as (select t_outer - t_sleep as overhead, t_inner - t_sleep as error from a)
+        select min(overhead), avg(overhead), max(overhead), min(error), avg(error), max(error) from b;" |
+        string split '|')
+    echo "min overhead (ns): $a[1]"
+    echo "avg overhead (ns): $a[2]"
+    echo "max overhead (ns): $a[3]"
+    echo "min error (ns): $a[4]"
+    echo "avg error (ns): $a[5]"
+    echo "max error (ns): $a[6]"
+end
+#-------------------------------------------------------------------------------
+main $argv
+#-------------------------------------------------------------------------------
+
