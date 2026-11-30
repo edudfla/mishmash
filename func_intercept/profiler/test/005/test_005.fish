@@ -21,18 +21,16 @@ function main -a work_dir
         or return 1
     gcc $global_cflags $test_dir/test_005_main.c -ltest_005_lib -L$work_dir -I$test_dir -o $work_dir/test_005_main
         or return 1
-    set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
-    set -lx LD_PRELOAD $work_dir/libprofiler.so
     set -lx test_005_main_output $work_dir/test_005_main_output.txt 
-
-
-    # $work_dir/test_005_main 100 10000 100
-    # return 1
-    # gdb --command=(echo -e "set breakpoint pending on\nset disassemble-next-line on\nbreak test_005_main.c:64\nprint call_count\nprint sleep_time_usec\nprint_thread_count" | psub) --args $work_dir/test_005_main
-    # return 1
-
-
-    $work_dir/test_005_main 1000 10000 100 > $test_005_main_output
+    begin
+        set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
+        set -lx LD_PRELOAD $work_dir/libprofiler.so
+        # $work_dir/test_005_main 100 10000 100
+        # return 1
+        # gdb --command=(echo -e "set breakpoint pending on\nset disassemble-next-line on\nbreak test_005_main.c:64\nprint call_count\nprint sleep_time_usec\nprint_thread_count" | psub) --args $work_dir/test_005_main
+        # return 1
+        $work_dir/test_005_main 1000 10000 100 > $test_005_main_output
+    end
     set -l whole_data $work_dir/whole_data.csv
     paste -d , $test_005_main_output (ls -1 -t $work_dir/profiler-test_005_main-*-*-*.csv)[1] > $whole_data
     set -l a (sqlite3 ":memory:" \

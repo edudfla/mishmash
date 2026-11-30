@@ -108,22 +108,23 @@ function main -a work_dir
         or return 1
     gcc $global_cflags $test_dir/test_002_main.c -ltest_002_lib -L$work_dir -I$test_dir -o $work_dir/test_002_main
         or return 1
-    set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
-    set -lx LD_PRELOAD $work_dir/libprofiler.so
-    # gdb --args $work_dir/test_002_main
-    # return 1
-    # gdb --command=$test_dir/test_002.gdb --batch-silent --args $work_dir/test_002_main
-    #
-    # There is something with the parity flag in the reentrant call.
-    # The test is unstable because of that.
-    # Maybe it has to do with optimization.
-    #
-    # gdb --command=(echo -e "set breakpoint pending on\nset disassemble-next-line on\nbreak test_002_main.c:12\nbreak profiler.c:335" | psub) --args $work_dir/test_002_main
-    # return 1
-
     set -l ts_i (date +%s%N)
     set -l gdb_output $work_dir/gdb_output.txt
-    gdb --command=$test_dir/test_002.gdb --batch --args $work_dir/test_002_main 2>/dev/null > $gdb_output
+    begin
+        set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
+        set -lx LD_PRELOAD $work_dir/libprofiler.so
+        # gdb --args $work_dir/test_002_main
+        # return 1
+        # gdb --command=$test_dir/test_002.gdb --batch-silent --args $work_dir/test_002_main
+        #
+        # There is something with the parity flag in the reentrant call.
+        # The test is unstable because of that.
+        # Maybe it has to do with optimization.
+        #
+        # gdb --command=(echo -e "set breakpoint pending on\nset disassemble-next-line on\nbreak test_002_main.c:12\nbreak profiler.c:335" | psub) --args $work_dir/test_002_main
+        # return 1
+        gdb --command=$test_dir/test_002.gdb --batch --args $work_dir/test_002_main 2>/dev/null > $gdb_output
+    end
     set -l ts_f (date +%s%N)
     set -l test_002_probe_ (rg -I -n -o -r '' --field-match-separator= -e '(?-u)^test_002_probe_' $gdb_output)
     #echo "test_002_probe_["(count $test_002_probe_)"] = $test_002_probe_"

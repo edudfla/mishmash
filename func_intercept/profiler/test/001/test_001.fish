@@ -109,14 +109,13 @@ function main -a work_dir
         or return 1
     gcc $global_cflags $test_dir/test_001_main.c -ltest_001_lib -L$work_dir -I$test_dir -o $work_dir/test_001_main
         or return 1
-    set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
-    set -lx LD_PRELOAD $work_dir/libprofiler.so
-    # gdb --args $work_dir/test_001_main
-    # return 1
-    # gdb --command=$test_dir/test_001.gdb --batch-silent --args $work_dir/test_001_main
     set -l gdb_output $work_dir/gdb_output.txt
     set -l ts_i (date +%s%N)
-    gdb --command=$test_dir/test_001.gdb --batch --args $work_dir/test_001_main 2>/dev/null > $gdb_output
+    begin
+        set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
+        set -lx LD_PRELOAD $work_dir/libprofiler.so
+        gdb --command=$test_dir/test_001.gdb --batch --args $work_dir/test_001_main 2>/dev/null > $gdb_output
+    end
     set -l ts_f (date +%s%N)
     set -l test_001_probe_ (rg -I -n -o -r '' --field-match-separator= -e '(?-u)^test_001_probe_' $gdb_output)
     check_registers $gdb_output $test_001_probe_[1] $test_001_probe_[2] $test_001_probe_[5] $test_001_probe_[6] "registers on entry"

@@ -21,10 +21,12 @@ function main -a work_dir
         or return 1
     gcc $global_cflags $test_dir/test_004_main.c -ltest_004_lib -L$work_dir -I$test_dir -o $work_dir/test_004_main
         or return 1
-    set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
-    set -lx LD_PRELOAD $work_dir/libprofiler.so
     set -lx test_004_main_output $work_dir/test_004_main_output.txt 
-    $work_dir/test_004_main 1000 10000 > $test_004_main_output
+    begin
+        set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
+        set -lx LD_PRELOAD $work_dir/libprofiler.so
+        $work_dir/test_004_main 1000 10000 > $test_004_main_output
+    end
     set -l whole_data $work_dir/whole_data.csv
     paste -d , $test_004_main_output (ls -1 -t $work_dir/profiler-test_004_main-*-*-*.csv)[1] > $whole_data
     set -l a (sqlite3 ":memory:" \
