@@ -8,6 +8,7 @@
 
 ### 001 Basic interception test
 
+[source](001) \
 Intercepts a function and verifies that the registers and stack is preserved by the prologue and epilogue.
 
 ### 002 Basic interception test reentrant
