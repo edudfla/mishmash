@@ -23,10 +23,11 @@ function main -a work_dir
     gcc $global_cflags $test_dir/test_007_main.c -ltest_007_lib -L$work_dir -I$test_dir -o $work_dir/test_007_main
         or return 1
     set -lx test_007_main_output $work_dir/test_007_main_output.txt
+    set -l profiler_data_num_records 1000
     begin
         set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
         set -lx LD_PRELOAD $work_dir/libprofiler.so
-        $work_dir/test_007_main 1000 10000 > $test_007_main_output
+        $work_dir/test_007_main $profiler_data_num_records 10000 > $test_007_main_output
     end
     set -l whole_data $work_dir/whole_data.csv
     paste -d , $test_007_main_output (ls -1 -t $work_dir/profiler-test_007_main-*-*-*.csv)[1] > $whole_data
@@ -44,6 +45,7 @@ function main -a work_dir
     echo "min error (ns): $a[4]"
     echo "avg error (ns): $a[5]"
     echo "max error (ns): $a[6]"
+    echo "$profiler_data_num_records "(cat $whole_data | wc -l)
 end
 #-------------------------------------------------------------------------------
 main $argv
