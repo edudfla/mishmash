@@ -54,3 +54,16 @@ Similar to [001](#001-basic-interception-test) but with the single threaded vari
 
 Similar to [004](#004-assessment-of-overhead-and-error) but with the single threaded variant. \
 It is expected a much lower overhead and a similar error when compared with the results of [004](#004-assessment-of-overhead-and-error).
+
+### 008 Reuse of thread slot
+
+Runs 100 threads each one with one profiled request. \
+Then run a 101st thread and assess the performance. \
+The performance of this test shall be better than test [005](#005-assessment-of-overhead-and-error-for-the-100th-thread).
+
+### 009 Single threaded profiler in multithreaded application
+
+Ensures that when the profiled functions are always called from only one of the threads of a multithread application the single threaded profiler can be used. \
+This test surfaced a bug in the single threaded version of the profiler. \
+The profiler data file has to be opened in the context of the thread that calls the profiled functions. \
+If the profiler data file is opened in another thread, a SIGSEGV is thrown.
