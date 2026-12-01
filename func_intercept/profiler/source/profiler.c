@@ -123,6 +123,14 @@ static thread_profiler_t* find_thread_context()
 }
 #else
 //------------------------------------------------------------------------------
+// static void cleanup_thread(void *arg)
+// {
+//     thread_profiler_t *t_p = (thread_profiler_t *)arg;
+//     fflush(t_p->csv);
+//     fclose(t_p->csv);
+//     memset(t_p, 0, sizeof(thread_profiler_t));
+// }
+//------------------------------------------------------------------------------
 static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
 {
     t_p->thread_id = thread_id;
@@ -133,6 +141,15 @@ static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
         program_invocation_short_name, getpid(), thread_id);
     int result = mkstemps(csv_path, 4);
     t_p->csv = fopen(csv_path, "w");
+    //
+    // `pthread_cleanup_push` was not useful to ensure the flush of profiler
+    // data automatically when the thread finishes.
+    // That means that there is not simple way to avoid the increased overhead
+    // for the scenarios where `PROFILER_FLUSH_EVERY_RECORD` needs to be  set
+    // to 1 in order to ensure the integrity of the profiler data file.
+    //
+    // pthread_cleanup_push(cleanup_thread, t_p);
+    // pthread_cleanup_pop(0);
     return t_p;
 }
 //------------------------------------------------------------------------------

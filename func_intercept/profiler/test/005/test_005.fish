@@ -15,7 +15,8 @@ function main -a work_dir
         or return 1
     set -l PROFILER_DATA_DIR $work_dir
     set -l PROFILER_FLUSH_EVERY_RECORD 1
-    gcc $global_cflags $profiler_cflags $source_dir/profiler.c $work_dir/test_005_profiler.a -fPIC -shared -I$source_dir -o $work_dir/libprofiler.so -DPROFILER_DATA_DIR=$PROFILER_DATA_DIR -DPROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD
+    set -l PROFILE_LIST_INCREASE 10
+    gcc $global_cflags $profiler_cflags $source_dir/profiler.c $work_dir/test_005_profiler.a -fPIC -shared -I$source_dir -o $work_dir/libprofiler.so -DPROFILER_DATA_DIR=$PROFILER_DATA_DIR -DPROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD -DPROFILE_LIST_INCREASE=$PROFILE_LIST_INCREASE
         or return 1
     gcc $global_cflags $test_dir/test_005_lib.c -fPIC -shared -o $work_dir/libtest_005_lib.so
         or return 1
