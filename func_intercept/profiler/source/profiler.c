@@ -232,7 +232,7 @@ static thread_profiler_t* find_thread_context(void)
 //
 // During tests it was seen the exception like:
 // Program received signal SIGSEGV, Segmentation fault.
-// 0x00007ffff7fc24ba in __GI__dl_catch_exception (exception=exception@entry=0x7fffffffd778, 
+// 0x00007ffff7fc24ba in __GI__dl_catch_exception (exception=exception@entry=0x7fffffffd778,
 //     operate=0x7ffff7e64995 <dlopen_doit>, args=0x7fffffffd818) at ./elf/dl-catch.c:233
 // The reason seems to be that the stack pointer gets misaligned.
 // For the exception disappear an extra push has to be added.
@@ -362,7 +362,7 @@ void profiler_prologue(int function_index)
     }
     //
     // Checks if there is no other active call.
-    // 
+    //
     if (0 != p_t->function_index) {
         //
         // Reentrant call.

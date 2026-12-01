@@ -21,7 +21,7 @@
         : \
     )
 //------------------------------------------------------------------------------
-extern void profiler_prologue(int function_index); 
+extern void profiler_prologue(int function_index);
 #define JUMP_TO_GENERIC_INTERCEPTOR(function_index) \
     ISR_LIKE_SAVE_STATE; \
     profiler_prologue(function_index)
