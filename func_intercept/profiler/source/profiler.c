@@ -56,12 +56,12 @@ void __attribute__ ((constructor)) setup_profiler()
         ++ i_f;
     }
 #if 0 == PROFILE_LIST_INCREASE
-    char csv_path[1024];
-    pid_t pid = getpid();
-    snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
-        program_invocation_short_name, getpid(), gettid());
-    int result = mkstemps(csv_path, 4);
-    profiled_thread.csv = fopen(csv_path, "w");
+    // SIGSEGV char csv_path[1024];
+    // SIGSEGV pid_t pid = getpid();
+    // SIGSEGV snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-0-XXXXXX.csv",
+    // SIGSEGV     program_invocation_short_name, getpid());
+    // SIGSEGV int result = mkstemps(csv_path, 4);
+    // SIGSEGV profiled_thread.csv = fopen(csv_path, "w");
 #else
     number_active_profiled_threads = 0;
     profiled_threads_length = PROFILE_LIST_INCREASE;
@@ -73,8 +73,8 @@ void __attribute__ ((constructor)) setup_profiler()
 void __attribute__((destructor)) teardown_profiler()
 {
 #if 0 == PROFILE_LIST_INCREASE
-    fflush(profiled_thread.csv);
-    fclose(profiled_thread.csv);
+    // SIGSEGV fflush(profiled_thread.csv);
+    // SIGSEGV fclose(profiled_thread.csv);
 #else
     //
     // TODO: confirm if this destructor is actually invoked.
@@ -102,7 +102,25 @@ void __attribute__((destructor)) teardown_profiler()
 #endif
 }
 #if 0 == PROFILE_LIST_INCREASE
-#define find_thread_context() (&profiled_thread)
+//
+// It turns out that if the file is opened in one thread and accessed in other
+// thread a SIGSEGV is thrown.
+// Because of that the single threaded version of find_thread_context cannot
+// be as simple as a macro.
+//
+// SIGSEGV: #define find_thread_context() (&profiled_thread)
+static thread_profiler_t* find_thread_context()
+{
+    if(NULL == profiled_thread.csv) {
+        char csv_path[1024];
+        pid_t pid = getpid();
+        snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
+            program_invocation_short_name, getpid(), gettid());
+        int result = mkstemps(csv_path, 4);
+        profiled_thread.csv = fopen(csv_path, "w");
+    }
+    return &profiled_thread;
+}
 #else
 //------------------------------------------------------------------------------
 static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
