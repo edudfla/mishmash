@@ -6,11 +6,13 @@
 #include <pthread.h>
 #include <unistd.h>
 #include "test_009_lib.h"
+
 void *test_009_thread(void *thread_arg)
 {
     test_009_profiled_function(10000);
     return NULL;
 }
+
 int main(int argc, char *argv[])
 {
     pthread_t thread;
