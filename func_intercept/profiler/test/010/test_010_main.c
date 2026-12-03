@@ -100,7 +100,7 @@ int main(int argc, char *argv[])
         // of report files is less than the number or threads, and some report
         // files are empty.
         //
-        usleep(1000);
+        // usleep(1000);
     }
     for(unsigned long i = 0; i < thread_count; ++ i) {
         pthread_join(thread_contexts[i].thread, NULL);

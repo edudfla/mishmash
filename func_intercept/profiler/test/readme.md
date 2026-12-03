@@ -76,3 +76,18 @@ Ensures that when the profiled functions are always called from only one of the 
 This test surfaced a bug in the single threaded version of the profiler. \
 The profiler data file has to be opened in the context of the thread that calls the profiled functions. \
 If the profiler data file is opened in another thread, a SIGSEGV is thrown.
+
+### 010 Test data consistency in multithread application
+
+Compiles with multithread support and now flushing at every profile record. \
+Runs 12 threads, each thread 1000 samples, each sample 10000 microseconds sleep. \
+Collects all data and calculates the overall error and overhead. \
+Perform basic checks over that profiler and thread data:
+* Number of lines of profiler data matches the number of lines of thread data.
+* Last record of profiler data is not corrupt.
+
+It was seen that the test setup is somewhat unstable with regard to the number of threads. \
+It was confirmed that when there is a flush for every profile record the performance is noticeably hit. \
+It was seen that sleeping in the application at certain points seems to affect the instability when the number of threads is increased, but it is still quite unstable.
+It was seen that the average error is around 1000 nanoseconds +6%/-3% in the system it was tested. \
+It was seen that there is some spot where all threads fail by returning an empty profiler data. In these cases the application returns immediately. It is not clear why this happens but it may well be that it happens because the application design lacks robustness.
