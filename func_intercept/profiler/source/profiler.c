@@ -57,7 +57,6 @@ void __attribute__ ((constructor)) setup_profiler()
     }
 #if 0 == PROFILE_LIST_INCREASE
     // SIGSEGV char csv_path[1024];
-    // SIGSEGV pid_t pid = getpid();
     // SIGSEGV snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-0-XXXXXX.csv",
     // SIGSEGV     program_invocation_short_name, getpid());
     // SIGSEGV int result = mkstemps(csv_path, 4);
@@ -113,7 +112,6 @@ static thread_profiler_t* find_thread_context()
 {
     if(NULL == profiled_thread.csv) {
         char csv_path[1024];
-        pid_t pid = getpid();
         snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
             program_invocation_short_name, getpid(), gettid());
         int result = mkstemps(csv_path, 4);
@@ -136,7 +134,6 @@ static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
     t_p->thread_id = thread_id;
     t_p->thread_self = pthread_self();
     char csv_path[1024];
-    pid_t pid = getpid();
     snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
         program_invocation_short_name, getpid(), thread_id);
     int result = mkstemps(csv_path, 4);
