@@ -139,6 +139,14 @@ function main
         echo FAIL - data consistency error: $error_mask >& 2
         return 1
     end
+    echo -n "settings:"
+    echo -n " PROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD"
+    echo -n " PROFILE_LIST_INCREASE=$PROFILE_LIST_INCREASE"
+    echo -n " DEBUG_MT_ISSUES=$DEBUG_MT_ISSUES"
+    echo -n " call_count=$call_count"
+    echo -n " sleep_time_usec=$sleep_time_usec"
+    echo -n " thread_count=$thread_count"
+    echo
     echo "num records: "(math $call_count x $thread_count) \($call_count calls, $thread_count threads\)
     echo "min overhead (ns): $a[1]"
     echo "avg overhead (ns): $a[2]"
