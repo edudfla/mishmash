@@ -42,11 +42,15 @@ typedef struct {
 #if 0 == PROFILE_LIST_INCREASE
 static thread_profiler_t profiled_thread = {0};
 #else
+typedef struct thread_profiler_list {
+    thread_profiler_t threads[PROFILE_LIST_INCREASE];
+    struct thread_profiler_list *next_list;
+} thread_profiler_list_t;
 static size_t number_active_profiled_threads = 0;
 static size_t profiled_threads_length = 0;
-static thread_profiler_t *profiled_threads = NULL;
-static pthread_mutex_t profiled_threads_mutex;
-#endif
+static thread_profiler_list_t *profiled_threads_list = NULL;
+static pthread_mutex_t profiled_threads_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+#endif // #else #if 0 == PROFILE_LIST_INCREASE
 //------------------------------------------------------------------------------
 void __attribute__ ((constructor)) setup_profiler()
 {
@@ -64,8 +68,8 @@ void __attribute__ ((constructor)) setup_profiler()
 #else
     number_active_profiled_threads = 0;
     profiled_threads_length = PROFILE_LIST_INCREASE;
-    profiled_threads = calloc(profiled_threads_length, sizeof(thread_profiler_t));
-    pthread_mutex_init(&profiled_threads_mutex, NULL);
+    profiled_threads_list = calloc(1, sizeof(thread_profiler_list_t));
+    // pthread_mutex_init(&profiled_threads_mutex, NULL);
 #endif
 }
 //------------------------------------------------------------------------------
@@ -80,20 +84,34 @@ void __attribute__((destructor)) teardown_profiler()
     //
     pthread_mutex_lock(&profiled_threads_mutex);
     {
-        thread_profiler_t *t_p_i = &(profiled_threads[0]);
+        thread_profiler_list_t *t_p_list = profiled_threads_list;
+        thread_profiler_t *t_p_item = &(t_p_list->threads[0]);
         size_t t_i = 0;
+        int t_p_item_count_down = PROFILE_LIST_INCREASE;
         while(t_i < number_active_profiled_threads) {
-            if (NULL != t_p_i->csv) {
-                fflush(t_p_i->csv);
-                fclose(t_p_i->csv);
+            if (NULL != t_p_item->csv) {
+                fflush(t_p_item->csv);
+                fclose(t_p_item->csv);
             }
             t_i ++;
-            t_p_i ++;
+            t_p_item ++;
+            t_p_item_count_down --;
+            if(0 == t_p_item_count_down) {
+                //
+                // TODO: free the past chunk?
+                //
+                if(NULL == t_p_list->next_list) {
+                    break;
+                }
+                t_p_item_count_down = PROFILE_LIST_INCREASE;
+                t_p_list = t_p_list->next_list;
+                t_p_item = &(t_p_list->threads[0]);
+            }
         }
     }
     //
     // Not tearing down everything to avoid unexpected failures in cases where
-    // main finishes before all thre other threads.
+    // main finishes before all the other threads.
     //
     // free(profiled_threads);
     pthread_mutex_unlock(&profiled_threads_mutex);
@@ -134,10 +152,20 @@ static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
     t_p->thread_id = thread_id;
     t_p->thread_self = pthread_self();
     char csv_path[1024];
+    // memset(csv_path, 0, 1024);
     snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
-        program_invocation_short_name, getpid(), thread_id);
+        program_invocation_short_name, getpid(), gettid());
+        // "0", 0, 0);
+    // strncpy(csv_path, STR_B(PROFILER_DATA_DIR) "/profiler-XXXXXX.csv", 1024);
     int result = mkstemps(csv_path, 4);
     t_p->csv = fopen(csv_path, "w");
+#if 1 == DEBUG_MT_ISSUES
+    pthread_mutex_lock(&profiled_threads_mutex);
+    {
+        fprintf(stderr, "%d %d %p %s\n", getpid(), thread_id, t_p->csv, csv_path);
+    }
+    pthread_mutex_unlock(&profiled_threads_mutex);
+#endif
     //
     // `pthread_cleanup_push` was not useful to ensure the flush of profiler
     // data automatically when the thread finishes.
@@ -154,12 +182,155 @@ static void teardown_thread(thread_profiler_t *t_p)
 {
     fflush(t_p->csv);
     fclose(t_p->csv);
+#if 1 == DEBUG_MT_ISSUES
+    pthread_mutex_lock(&profiled_threads_mutex);
+    {
+        fprintf(stderr, "%d %d profiler data closed\n", getpid(), gettid());
+    }
+    pthread_mutex_unlock(&profiled_threads_mutex);
+#endif
+    pthread_mutex_lock(&profiled_threads_mutex);
     memset(t_p, 0, sizeof(thread_profiler_t));
+    pthread_mutex_unlock(&profiled_threads_mutex);
 }
 //------------------------------------------------------------------------------
-static thread_profiler_t* find_thread_context(void)
+static thread_profiler_t* find_first_idle_thread_context()
+{
+    thread_profiler_list_t *t_p_list = profiled_threads_list;
+    thread_profiler_t *t_p_item = &(t_p_list->threads[0]);
+    size_t t_i = 0;
+    int t_p_item_count_down = PROFILE_LIST_INCREASE;
+    while(t_i < number_active_profiled_threads) {
+#if 1 == DEBUG_MT_ISSUES
+        pthread_mutex_lock(&profiled_threads_mutex);
+        {
+            fprintf(stderr, "%d %d %zd %zd %p A\n", getpid(), gettid(), t_i, number_active_profiled_threads, t_p_item);
+        }
+        pthread_mutex_unlock(&profiled_threads_mutex);
+#endif
+        if(0 == t_p_item->thread_id) {
+            //
+            // teardown_thread called in between.
+            //
+            return t_p_item;
+        }
+        if(EBUSY != pthread_tryjoin_np(t_p_item->thread_self, NULL)) {
+            // Found a slot for a thread which is finished.
+            // Tear down the old finished thread and reuse the slot.
+            teardown_thread(t_p_item);
+            //
+            // Here would be one of the points to check for too many non
+            // adjacent slots. The worst case would be a slot with index
+            // 1 being reused, all slots between index 2 and index
+            // (number_active_profiled_threads - 2) being idle (threads
+            // finished) and the slot with index
+            // (number_active_profiled_threads - 1) with an active thread.
+            //
+            // It could also be that by some unfortunate coincidence the
+            // first slot always end up being used by an ephemeral thread
+            // and each time the ephemeral thread finishes all the list is
+            // scanned in search for non contiguous slots.
+            // That would incur in large overhead for that ephemeral thread.
+            //
+            // As of now the removal of non adjacencies is considered a
+            // premature optimization.
+            //
+            return t_p_item;
+        }
+        t_i ++;
+        t_p_item ++;
+        t_p_item_count_down --;
+        if(0 == t_p_item_count_down) {
+            if(NULL == t_p_list->next_list) {
+                break;
+            }
+            t_p_item_count_down = PROFILE_LIST_INCREASE;
+            t_p_list = t_p_list->next_list;
+            t_p_item = &(t_p_list->threads[0]);
+        }
+    }
+    return NULL;
+}
+static thread_profiler_t *find_thread_context_0(void)
 {
     pid_t thread_id = gettid();
+    thread_profiler_list_t *t_p_list = profiled_threads_list;
+    thread_profiler_t *t_p_item = &(t_p_list->threads[0]);
+    size_t t_i = 0;
+    int t_p_item_count_down = PROFILE_LIST_INCREASE;
+    while(t_i < number_active_profiled_threads) {
+#if 1 == DEBUG_MT_ISSUES
+        pthread_mutex_lock(&profiled_threads_mutex);
+        {
+            fprintf(stderr, "%d %d %zd %zd %d B\n", getpid(), gettid(), t_i, number_active_profiled_threads, t_p_item->thread_id);
+        }
+        pthread_mutex_unlock(&profiled_threads_mutex);
+#endif
+        if(thread_id == t_p_item->thread_id) {
+            if (pthread_equal(t_p_item->thread_self, pthread_self())) {
+                //
+                // Found.
+                //
+                return t_p_item;
+            } else {
+                // Just in case.
+                // The thread_id is out of sync with the thread_self.
+                // This is not expected.
+                teardown_thread(t_p_item);
+                return setup_thread(thread_id, t_p_item);
+            }
+        }
+        t_i ++;
+        t_p_item ++;
+        t_p_item_count_down --;
+        if(0 == t_p_item_count_down) {
+            if(NULL == t_p_list->next_list) {
+                //
+                // Keep the values for later use:
+                //   1. t_i
+                //   2. t_p_item
+                //   3. t_p_list
+                //
+                break;
+            }
+            t_p_item_count_down = PROFILE_LIST_INCREASE;
+            t_p_list = t_p_list->next_list;
+            t_p_item = &(t_p_list->threads[0]);
+        }
+    }
+    //
+    // Not found.
+    // New thread.
+    //
+    if (t_i < profiled_threads_length) {
+        // New thread added at the end of the list.
+        number_active_profiled_threads ++;
+        return setup_thread(thread_id, t_p_item);
+    }
+    //
+    // No space available for a new thread.
+    //
+    thread_profiler_t * first_idle_thread_context = find_first_idle_thread_context();
+    if(NULL != first_idle_thread_context) {
+        return setup_thread(thread_id, first_idle_thread_context);
+    }
+    //
+    // Need to reserve space for the new thread.
+    //
+    t_p_list->next_list = calloc(1, sizeof(thread_profiler_list_t));
+    profiled_threads_length += PROFILE_LIST_INCREASE;
+    //
+    // number_active_profiled_threads never decreases.
+    //
+    number_active_profiled_threads ++;
+    return setup_thread(thread_id, &(t_p_list->next_list->threads[0]));
+
+#if 0
+
+
+
+
+
     thread_profiler_t *t_p_i = &(profiled_threads[0]);
     size_t t_i = 0;
     while(t_i < number_active_profiled_threads) {
@@ -223,6 +394,14 @@ static thread_profiler_t* find_thread_context(void)
     pthread_mutex_unlock(&profiled_threads_mutex);
     number_active_profiled_threads ++;
     return setup_thread(thread_id, &(profiled_threads[number_active_profiled_threads - 1]));
+#endif
+}
+static thread_profiler_t* find_thread_context(void)
+{
+    pthread_mutex_lock(&profiled_threads_mutex);
+    thread_profiler_t *result = find_thread_context_0();
+    pthread_mutex_unlock(&profiled_threads_mutex);
+    return result;
 }
 #endif
 //------------------------------------------------------------------------------
@@ -312,6 +491,13 @@ int dl_iterate_phdr_callback(struct dl_phdr_info *info, size_t size, void *data)
 void profiler_epilogue();
 void profiler_prologue(int function_index)
 {
+#if 1 == DEBUG_MT_ISSUES
+    pthread_mutex_lock(&profiled_threads_mutex);
+    {
+        fprintf(stderr, "%d %d entering prologue\n", getpid(), gettid());
+    }
+    pthread_mutex_unlock(&profiled_threads_mutex);
+#endif
     //
     // This function runs in the context of the callee.
     // It has two stack frames though.
@@ -321,7 +507,7 @@ void profiler_prologue(int function_index)
     // Both stack frames shall be discarded before jumping to the actual
     // target function.
     //
-    thread_profiler_t *p_t = find_thread_context();
+    thread_profiler_t *t_p = find_thread_context();
     intercepted_function_t *i_f = &(intercepted_functions[function_index - 1]);
     if(NULL == i_f->function_target) {
         //
@@ -360,7 +546,7 @@ void profiler_prologue(int function_index)
     //
     // Checks if there is no other active call.
     //
-    if (0 != p_t->function_index) {
+    if (0 != t_p->function_index) {
         //
         // Reentrant call.
         // It may be that the caller doesn't care about rbp.
@@ -399,7 +585,7 @@ void profiler_prologue(int function_index)
     //
     // This thread context is "locked" (reentrant call detection mechanism).
     //
-    p_t->function_index = function_index;
+    t_p->function_index = function_index;
     //
     // 1. Saves the actual return address.
     //    The saved value will later be used in profiler_epilogue.
@@ -416,7 +602,7 @@ void profiler_prologue(int function_index)
         "\tmov 8(%%rbx),%0\n"   // Saves original call return address.
         : "=r" (r0)
     );
-    p_t->actual_return_address = r0;
+    t_p->actual_return_address = r0;
     r0 = profiler_epilogue;
     r1 = i_f->function_target;
     asm volatile (
@@ -430,7 +616,7 @@ void profiler_prologue(int function_index)
         : "r" (r0)
         , "r" (r1)
     );
-    clock_gettime(CLOCK_REALTIME, &(p_t->last_entry_ts));
+    clock_gettime(CLOCK_REALTIME, &(t_p->last_entry_ts));
     asm volatile (
         "\tmov (%%rbp),%%rsp\n" // Unwinds the stack to the what the actual function would
                                 // see if the actual function was invoked directly.
@@ -450,19 +636,26 @@ void profiler_epilogue_0()
 {
     struct timespec last_exit_ts;
     clock_gettime(CLOCK_REALTIME, &last_exit_ts);
-    thread_profiler_t *p_t = find_thread_context();
-    fprintf(p_t->csv, "%d,%lu%09lu,%lu%09lu\n",
-        p_t->function_index,
-        p_t->last_entry_ts.tv_sec, p_t->last_entry_ts.tv_nsec,
+#if 1 == DEBUG_MT_ISSUES
+    pthread_mutex_lock(&profiled_threads_mutex);
+    {
+        fprintf(stderr, "%d %d entering epilogue\n", getpid(), gettid());
+    }
+    pthread_mutex_unlock(&profiled_threads_mutex);
+#endif
+    thread_profiler_t *t_p = find_thread_context();
+    fprintf(t_p->csv, "%d,%lu%09lu,%lu%09lu\n",
+        t_p->function_index,
+        t_p->last_entry_ts.tv_sec, t_p->last_entry_ts.tv_nsec,
         last_exit_ts.tv_sec, last_exit_ts.tv_nsec);
 #if PROFILER_FLUSH_EVERY_RECORD == 1
-    fflush(p_t->csv);
+    fflush(t_p->csv);
 #endif
     //
     // This thread context is "unlocked" (reentrant call detection mechanism).
     //
-    p_t->function_index = 0;
-    void *r0 = p_t->actual_return_address;
+    t_p->function_index = 0;
+    void *r0 = t_p->actual_return_address;
     //
     // The frame pointer of profiler_epilogue is incomplete.
     // That is because profiler_epilogue is injected as a return address.

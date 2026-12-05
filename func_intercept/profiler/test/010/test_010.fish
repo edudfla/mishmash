@@ -1,30 +1,62 @@
 #!/usr/bin/env fish
 #-------------------------------------------------------------------------------
-function main -a work_dir
-    set -l test_dir (readlink -f (status dirname))
-    set -l source_dir (path dirname $test_dir | path dirname)/source
+function main
+    argparse \
+        'PROFILER_DATA_DIR=' \
+        'PROFILER_FLUSH_EVERY_RECORD=' \
+        'PROFILE_LIST_INCREASE=' \
+        'DEBUG_MT_ISSUES=' \
+        'call_count=' \
+        'sleep_time_usec=' \
+        'thread_count=' -- $argv
+
+    set -l PROFILER_DATA_DIR $_flag_PROFILER_DATA_DIR
+    set -l PROFILER_FLUSH_EVERY_RECORD $_flag_PROFILER_FLUSH_EVERY_RECORD
+    set -l PROFILE_LIST_INCREASE $_flag_PROFILE_LIST_INCREASE
+    set -l DEBUG_MT_ISSUES $_flag_DEBUG_MT_ISSUES
+    set -l call_count $_flag_call_count
+    set -l sleep_time_usec $_flag_sleep_time_usec
+    set -l thread_count $_flag_thread_count
+
+    set -l work_dir $PROFILER_DATA_DIR
     if not test -n "$work_dir" -a -d "$work_dir" -a -w "$work_dir"
         set work_dir (mktemp --directory --tmpdir)
         trap "rm -f -r $work_dir" EXIT INT QUIT TERM
+        set PROFILER_DATA_DIR $work_dir
     end
+
+    test -z "$PROFILER_FLUSH_EVERY_RECORD"; and set PROFILER_FLUSH_EVERY_RECORD 1
+    test -z "$PROFILE_LIST_INCREASE"; and set PROFILE_LIST_INCREASE 5
+    test -z "$DEBUG_MT_ISSUES"; and set DEBUG_MT_ISSUES 0
+    test -z "$call_count"; and set call_count 10
+    test -z "$sleep_time_usec"; and set sleep_time_usec 10000
+    test -z "$thread_count"; and set thread_count 10
+
+    set -l test_dir (readlink -f (status dirname))
+    set -l source_dir (path dirname $test_dir | path dirname)/source
     set -l profiler_cflags -ggdb -O0 # -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
     set -l global_cflags -ggdb -O0 # -f-omit-frame-pointer -m-omit-leaf-frame-pointer
     gcc $global_cflags $profiler_cflags $test_dir/test_010_profiler.c -static -I$source_dir -c -o $work_dir/test_010_profiler.o
         or return 1
     ar rcs $work_dir/test_010_profiler.a $work_dir/test_010_profiler.o
         or return 1
-    set -l PROFILER_DATA_DIR $work_dir
-    set -l PROFILER_FLUSH_EVERY_RECORD 0
-    set -l PROFILE_LIST_INCREASE 12
-    gcc $global_cflags $profiler_cflags $source_dir/profiler.c $work_dir/test_010_profiler.a -fPIC -shared -I$source_dir -o $work_dir/libprofiler.so -DPROFILER_DATA_DIR=$PROFILER_DATA_DIR -DPROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD -DPROFILE_LIST_INCREASE=$PROFILE_LIST_INCREASE
+    gcc \
+        $global_cflags \
+        $profiler_cflags \
+        $source_dir/profiler.c \
+        $work_dir/test_010_profiler.a \
+        -fPIC -shared \
+        -I$source_dir \
+        -o $work_dir/libprofiler.so \
+        -DPROFILER_DATA_DIR=$PROFILER_DATA_DIR \
+        -DPROFILER_FLUSH_EVERY_RECORD=$PROFILER_FLUSH_EVERY_RECORD \
+        -DPROFILE_LIST_INCREASE=$PROFILE_LIST_INCREASE \
+        -DDEBUG_MT_ISSUES=$DEBUG_MT_ISSUES
         or return 1
     gcc $global_cflags $test_dir/test_010_lib.c -fPIC -shared -o $work_dir/libtest_010_lib.so
         or return 1
     gcc $global_cflags $test_dir/test_010_main.c -ltest_010_lib -L$work_dir -I$test_dir -o $work_dir/test_010_main
         or return 1
-    set -l call_count 1000
-    set -l sleep_time_usec 10000
-    set -l thread_count 12
     set -l data_dir $work_dir
     begin
         set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
@@ -32,6 +64,8 @@ function main -a work_dir
         # $work_dir/test_010_main 100 10000 100
         # return 1
         # gdb --command=(echo -e "set breakpoint pending on\nset disassemble-next-line on\nbreak test_010_main.c:108\nrun" | psub) --args $work_dir/test_010_main
+        # return 1
+        # gdb --command=(echo -e "run" | psub) --args $work_dir/test_010_main $call_count $sleep_time_usec $thread_count $data_dir
         # return 1
         $work_dir/test_010_main $call_count $sleep_time_usec $thread_count $data_dir
     end

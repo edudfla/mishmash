@@ -75,7 +75,7 @@ int main(int argc, char *argv[])
 {
     unsigned long call_count = (unsigned long) get_argv_value(argc, argv, 1, 1, 1000, 100);
     unsigned long sleep_time_usec = (unsigned long) get_argv_value(argc, argv, 2, 0, 100000, 10000);
-    unsigned long thread_count = (unsigned long) get_argv_value(argc, argv, 3, 1, 500, 100);
+    unsigned long thread_count = (unsigned long) get_argv_value(argc, argv, 3, 1, 10000, 100);
     const char *data_dir = "/tmp";
     if(argc > 4) {
         struct stat sb;
@@ -84,11 +84,13 @@ int main(int argc, char *argv[])
                 if(0 == access(argv[4], W_OK)) {
                     data_dir = argv[4];
                 }
-            } 
+            }
         }
     }
+    // fprintf(stderr, "%lu %lu %lu %s\n", call_count, sleep_time_usec, thread_count, data_dir);
     test_010_thread_context_t *thread_contexts = calloc(thread_count, sizeof(test_010_thread_context_t));
     for(unsigned long i = 0; i < thread_count; ++ i) {
+        // fprintf(stderr, "i = %lu\n", i);
         thread_contexts[i].call_count = call_count;
         thread_contexts[i].sleep_time_usec = sleep_time_usec;
         thread_contexts[i].data_dir = data_dir;
