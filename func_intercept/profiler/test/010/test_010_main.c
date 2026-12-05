@@ -73,7 +73,7 @@ void *test_010_thread(void *thread_arg)
 //------------------------------------------------------------------------------
 int main(int argc, char *argv[])
 {
-    unsigned long call_count = (unsigned long) get_argv_value(argc, argv, 1, 1, 1000, 100);
+    unsigned long call_count = (unsigned long) get_argv_value(argc, argv, 1, 1, 10000, 100);
     unsigned long sleep_time_usec = (unsigned long) get_argv_value(argc, argv, 2, 0, 100000, 10000);
     unsigned long thread_count = (unsigned long) get_argv_value(argc, argv, 3, 1, 10000, 100);
     const char *data_dir = "/tmp";

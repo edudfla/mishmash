@@ -110,18 +110,42 @@ function main
     set -l a (sqlite3 ":memory:" \
         "create table t(a int, b int, c int, d int, e int, f int, g int);" \
         ".import --csv '$whole_data' t" \
-        "with
-            a as (select c - b as t_outer, g - f as t_inner, d as t_sleep from t),
-            b as (select t_outer - t_sleep as overhead, t_inner - t_sleep as error from a)
-        select min(overhead), avg(overhead), max(overhead), min(error), avg(error), max(error) from b;" |
+        "create temp table a as select c - b as t_outer, g - f as t_inner, d as t_sleep from t;" \
+        "create temp table b as select t_outer - t_sleep as overhead, t_inner - t_sleep as error from a;" \
+        "select
+            min(overhead),
+            avg(overhead),
+            max(overhead),
+            min(error),
+            avg(error),
+            max(error),
+            (select count(*) from a where t_outer < 0),
+            (select count(*) from a where t_inner < 0),
+            (select count(*) from b where overhead < 0),
+            (select count(*) from b where error < 0) from b;" |
         string split '|')
+    set -l error_mask 0
+    test 0 -lt $a[7]
+        and set error_mask (math $error_mask + 1)
+    test 0 -lt $a[7]
+        and set error_mask (math $error_mask + 2)
+    test 0 -lt $a[7]
+        and set error_mask (math $error_mask + 4)
+    test 0 -lt $a[7]
+        and set error_mask (math $error_mask + 8)
+    test (math $call_count x $thread_count) -ne (cat $whole_data | wc -l)
+        and set error_mask (math $error_mask + 16)
+    if test 0 -ne $error_mask
+        echo FAIL - data consistency error: $error_mask >& 2
+        return 1
+    end
+    echo "num records: "(math $call_count x $thread_count) \($call_count calls, $thread_count threads\)
     echo "min overhead (ns): $a[1]"
     echo "avg overhead (ns): $a[2]"
     echo "max overhead (ns): $a[3]"
     echo "min error (ns): $a[4]"
     echo "avg error (ns): $a[5]"
     echo "max error (ns): $a[6]"
-    echo "$profiler_data_num_records "(cat $whole_data | wc -l)
 end
 #-------------------------------------------------------------------------------
 main $argv
