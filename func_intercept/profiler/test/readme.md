@@ -79,6 +79,7 @@ If the profiler data file is opened in another thread, a SIGSEGV is thrown.
 
 ### 010 Test data consistency in multithread application
 
+[source](010) \
 Compiles with multithread support and now flushing at every profile record. \
 Runs 12 threads, each thread 1000 samples, each sample 10000 microseconds sleep. \
 Collects all data and calculates the overall error and overhead. \
@@ -91,3 +92,10 @@ It was confirmed that when there is a flush for every profile record the perform
 It was seen that sleeping in the application at certain points seems to affect the instability when the number of threads is increased, but it is still quite unstable.
 It was seen that the average error is around 1000 nanoseconds +6%/-3% in the system it was tested. \
 It was seen that there is some spot where all threads fail by returning an empty profiler data. In these cases the application returns immediately. It is not clear why this happens but it may well be that it happens because the application design lacks robustness.
+
+### 011 Testing with C++ functions
+
+[source](011) \
+Asserts that the profiler works as expected for C++ functions. \
+Test with pure virtual function template class function. \
+The test with template class function fails when optimization enabled, even without the profiler. This needs further investigation.
