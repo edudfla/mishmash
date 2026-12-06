@@ -157,7 +157,7 @@ static thread_profiler_t* setup_thread(pid_t thread_id, thread_profiler_t *t_p)
         program_invocation_short_name, getpid(), gettid());
         // "0", 0, 0);
     // strncpy(csv_path, STR_B(PROFILER_DATA_DIR) "/profiler-XXXXXX.csv", 1024);
-    int result = mkstemps(csv_path, 4);
+    mkstemps(csv_path, 4);
     t_p->csv = fopen(csv_path, "w");
 #if 1 == DEBUG_MT_ISSUES
     pthread_mutex_lock(&profiled_threads_mutex);

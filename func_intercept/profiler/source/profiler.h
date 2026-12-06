@@ -29,6 +29,6 @@ extern void profiler_prologue(int function_index);
 typedef struct {
     const int function_index;
     void *function_target;
-    const char const*function_name;
+    const char *const function_name;
 } intercepted_function_t;
 //------------------------------------------------------------------------------
