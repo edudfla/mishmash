@@ -61,6 +61,13 @@ void test_b()
     for(int i = 0; i < j; ++i) {
         a_struct_in.a_int[i] = static_cast<int>(' ' + i); // std::rand();
     }
+    //
+    // Somehow this call gets optimized out when optimization is on.
+    // After checking with `-fopt-info-all` it appears that this function
+    // is inlined using the empty template.
+    // Solved by using attribute `__attribute__((noinline))` to the empty
+    // definition in the template.
+    //
     auto a_struct_out = b_object.test_011_function_b(a_struct_in);
     j = sizeof(a_struct_in.a_char) / sizeof(a_struct_in.a_char[0]);
     diff_count = 0;

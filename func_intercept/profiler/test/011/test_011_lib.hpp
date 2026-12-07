@@ -34,7 +34,14 @@ template class test_011_class_b<test_011_struct_t>;
 template <typename T>
 class __attribute__((visibility("default"))) test_011_class_b {
     public:
-        T test_011_function_b(T test_011_function_b_input) const
+        // T test_011_function_b(T test_011_function_b_input) const
+        //
+        // With optimization enabled (`-O`, `-O1`, `-O2`, etc.) and without
+        // the `__attribute__((noinline))`, the call to `test_011_function_b`
+        // in `test_011_main.cpp` is inlined to the empty version and the test
+        // fails.
+        //
+        __attribute__((noinline)) T test_011_function_b(T test_011_function_b_input) const
         {
             T r;
             return r;
