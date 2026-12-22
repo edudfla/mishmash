@@ -1,0 +1,490 @@
+Plotting the million values to check if the distribution resembles the
+gamma distribution.
+
+
+Acquiring the million values:
+
+    > begin; set -l d /tmp/profiler; test 0 -lt (count $d/*); and rm -f -r $d/*; ./test_012.fish --PROFILER_DATA_DIR=$d --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --call_count=5000 --sleep_time_usec=10000 --thread_count=200; end
+    settings: --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --DEBUG_MT_ISSUES=0 --call_count=5000 --sleep_time_usec=10000 --thread_count=200
+    num records: 1000000 (5000 calls, 200 threads)
+    min overhead (ns): 1583
+    avg overhead (ns): 90094.835937
+    max overhead (ns): 52690091
+    min error (ns): 50
+    avg error (ns): 654.358143
+    max error (ns): 253720
+
+The full data is in file /tmp/profile/whole_data.csv.
+
+
+Plotting the data:
+> gnuplot
+gnuplot> binwidth = 500
+gnuplot> bin(val) = binwidth * floor(val / binwidth)
+gnuplot> set xrange [1e7:1.02e7]
+gnuplot> plot newhistogram 'Plot A', 'whole_data.csv' using (bin($4)):(1.0) smooth frequency, 'whole_data.csv' using (bin($7-$6)):(1.0)smooth frequency, 'whole_data.csv' using (bin($3-$2)):(1.0) smooth frequency
+
+
+binwidth = 500
+bin(val) = binwidth * floor(val / binwidth)
+set xrange [1e7:1.02e7]
+data_1 = 'whole_data-1.csv'
+data_2 = 'whole_data-2.csv'
+data_3 = 'whole_data-3.csv'
+set datafile separator comma
+set terminal qt
+plot \
+    data_1 using (bin($4)):(1.0) smooth frequency title 'inner 1' \
+    , data_1 using (bin($7-$6)):(1.0) smooth frequency title 'profiler 1' \
+    , data_1 using (bin($3-$2)):(1.0) smooth frequency title 'outer 1' \
+    , data_2 using (bin($4)):(1.0) smooth frequency title 'inner 2' \
+    , data_2 using (bin($7-$6)):(1.0) smooth frequency title 'profiler 2' \
+    , data_2 using (bin($3-$2)):(1.0) smooth frequency title 'outer 2' \
+    , data_3 using (bin($4)):(1.0) smooth frequency title 'inner 3' \
+    , data_3 using (bin($7-$6)):(1.0) smooth frequency title 'profiler 3' \
+    , data_3 using (bin($3-$2)):(1.0) smooth frequency title 'outer 3'
+
+data_4 = 'whole_data-4.csv'
+data_5 = 'whole_data-5.csv'
+set datafile separator comma
+set terminal qt
+plot \
+      data_4 using (bin($4)):(1.0) smooth frequency title 'inner 4' \
+    , data_4 using (bin($7-$6)):(1.0) smooth frequency title 'profiler 4' \
+    , data_4 using (bin($3-$2)):(1.0) smooth frequency title 'outer 4' \
+    , data_5 using (bin($4)):(1.0) smooth frequency title 'inner 5' \
+    , data_5 using (bin($7-$6)):(1.0) smooth frequency title 'profiler 5' \
+    , data_5 using (bin($3-$2)):(1.0) smooth frequency title 'outer 5'
+
+
+data_A = 'whole_data-6-performance-1.csv'
+data_B = 'whole_data-7-power_save-1.csv'
+set datafile separator comma
+set terminal qt
+plot \
+      data_A using (bin($4)):(1.0) smooth frequency title 'inner A' \
+    , data_A using (bin($7-$6)):(1.0) smooth frequency title 'profiler A' \
+    , data_A using (bin($3-$2)):(1.0) smooth frequency title 'outer A' \
+    , data_B using (bin($4)):(1.0) smooth frequency title 'inner B' \
+    , data_B using (bin($7-$6)):(1.0) smooth frequency title 'profiler B' \
+    , data_B using (bin($3-$2)):(1.0) smooth frequency title 'outer B'
+
+
+# fish (sed -n -e '/^# fish script 001$/,/^# fish script 001$/p' /home/edudfla/src/github/mishmash/func_intercept/profiler/test/012/plotting_the_million_values.txt | psub)
+# fish script 001
+#-------------------------------------------------------------------------------
+function gamma_dist_coefs -a work_dir whole_data_csv
+    #
+    # Source is https://en.wikipedia.org/wiki/Gamma_distribution#Closed-form_estimators
+    # alpha is shape
+    # teta is scale
+    #
+    sqlite3 ":memory:" \
+        "create table t(f1 int, f2 real, f3 real, f4 real, f5 real, f6 real, f7 int);" \
+        ".import --csv '$whole_data_csv' t" \
+        "with
+            a as (select f3 - f2 as outer, f7 - f6 as profiler, f4 as inner from t),
+            b as (select
+                count(*) as n,
+                sum(outer) as a,
+                sum(outer * ln(outer)) as b,
+                sum(outer) * sum(ln(outer)) as c
+            from a),
+            c as (select
+                n,
+                (n * a) / (n * b - c) as alpha_1,
+                (n * b - c) / (pow(n, 2)) as teta_1
+            from b),
+            d as (select
+                *,
+                (n * teta_1) / (n - 1) as teta_2,
+                (alpha_1 - (3 * alpha_1 - (2 * alpha_1) / (3 * (1 + alpha_1)) - (4 * alpha_1) / (5 * pow(1 + alpha_1), 2)) / n) as alpha_2
+            from b)
+        select * from d;"
+end
+#-------------------------------------------------------------------------------
+function normalize_whole_data -a work_dir whole_data_csv sqlite3_db
+    test -z "$(string trim -- $sqlite3_db)"
+        and set sqlite3_db ":memory:"
+    sqlite3 $sqlite3_db \
+        "create table t(f1 int, f2 int, f3 int, f4 int, f5 int, f6 int, f7 int);" \
+        ".import --csv '$whole_data_csv' t" \
+        "create table u as with
+            a as (select f3 - f2 as outer, f7 - f6 as profiler, f4 as inner from t),
+            b as (select min(outer) - 1 as outer_min_1, min(profiler) - 1 as profiler_min_1, min(inner) - 1 as inner_min_1 from a),
+            c as (select
+                cast(outer - outer_min_1 as int) as outer_1,
+                cast(profiler - profiler_min_1 as int) as profiler_1,
+                cast(inner - inner_min_1 as int) as inner_1
+            from a left join b)
+        select * from c;" \
+        "select * from u;"
+end
+#-------------------------------------------------------------------------------
+function plot_whole_data -a work_dir whole_data_csv qt_window_index
+    set -l gnuplot_commands $work_dir/gnuplot_commands.gnuplot
+    set -l plot_base_name (path basename -- $whole_data_csv)
+    echo "
+        binwidth = 2
+        bin(val) = binwidth * floor((val) / binwidth)
+        # set xrange [1e7:1.02e7]
+        data_1 = '$whole_data_csv'
+        set datafile separator comma
+        set terminal qt $qt_window_index size 1800,900 noenhanced antialias persist raise
+        set title '"(status function)"'
+        # plot \
+        #     data_1 using (bin(\$4)):(1.0) smooth frequency title '$plot_base_name inner' with linespoints
+        plot \
+            data_1 using (bin(\$4)):(1.0) smooth frequency title '$plot_base_name inner' with linespoints \
+            , data_1 using (bin(\$7-\$6)):(1.0) smooth frequency title '$plot_base_name profiler' with linespoints \
+            , data_1 using (bin(\$3-\$2)):(1.0) smooth frequency title '$plot_base_name outer' with linespoints
+    " | sed 's/        //' > $gnuplot_commands
+    gnuplot $gnuplot_commands
+end
+#-------------------------------------------------------------------------------
+function plot_whole_data_sqlite3 -a work_dir whole_data_csv
+    #
+    # `plot_whole_data` is showing regular intervals with half the frequency
+    # for `profiler` and `outer`.
+    # Check if it has to do with the way the discretization is done.
+    #
+    # Yes. Confirmed. `plot_whole_data` has a quirk for some points.
+    # The signature is that the count is half of what it should be.
+    # Only for `profiler` and `outer`.
+    # `profiler` and `outer` have in common the fact that they are a
+    # subtraction between two columns.
+    # Tried bin with width 499, a prime number and didn't solve.
+    # Tried enclosing the subtraction with parenthesis and didn't solve.
+    # Tried adding spaces around the minus operant and didn't solve.
+    # Comparing the output of `plot_whole_data` with the output of
+    # `plot_whole_data_sqlite3` it seems that the missing counting is in the
+    # neighboring values, which are slightly above in `plot_whole_data` plots
+    # with respect to `plot_whole_data_sqlite3` plots.
+    # Why?
+    #
+    set -l whole_data_cnt_csv $work_dir/whole_data_cnt.csv
+    set -l db $work_dir/db.sqlite3
+    set -l bin_width 500
+    sqlite3 "$db" \
+        "create table t(f1 int, f2 int, f3 int, f4 int, f5 int, f6 int, f7 int);" \
+        ".import --csv '$whole_data_csv' t"
+    echo "A - "(date -In) (sqlite3 $db "select count(*) from t;")
+    sqlite3 "$db" \
+        "create table a as select (f3 - f2) as outer_v, (f7 - f6) as profiler_v, f4 as inner_v from t;"
+    echo "B - "(date -In) (sqlite3 $db "select count(*) from a;")
+    sqlite3 "$db" \
+        "create table b(x int, outer_cnt int);" \
+        "insert into b select $bin_width * floor(outer_v / $bin_width) as x, count(*) as v from a group by x order by x;" \
+        "create index b_x on b(x);"
+    echo "C - "(date -In) (sqlite3 $db "select count(*) from b;")
+    sqlite3 "$db" \
+        "create table c(x int, profiler_cnt int);" \
+        "insert into c select $bin_width * floor(profiler_v / $bin_width) as x, count(*) as v from a group by x order by x;" \
+        "create index c_x on c(x);"
+    echo "D - "(date -In) (sqlite3 $db "select count(*) from c;")
+    sqlite3 "$db" \
+        "create table d(x int, inner_cnt int);" \
+        "insert into d select $bin_width * floor(inner_v / $bin_width) as x, count(*) as v from a group by x order by x;" \
+        "create index d_x on d(x);"
+    echo "E - "(date -In) (sqlite3 $db "select count(*) from d;")
+    sqlite3 "$db" \
+        "create table e(x int primary key);" \
+        "insert into e select x from b union select x from c union select x from d order by x;"
+    echo "F - "(date -In) (sqlite3 $db "select count(*) from e;")
+    sqlite3 "$db" \
+        "create table f as select
+                cast (e.x as int) as x
+                , outer_cnt
+                , profiler_cnt
+                , inner_cnt
+            from
+                          e             
+                left join b on e.x = b.x
+                left join c on e.x = c.x
+                left join d on e.x = d.x
+            group by
+                e.x
+        ;" \
+        "select * from f order by x;" \
+        > $whole_data_cnt_csv
+    set -l gnuplot_commands $work_dir/gnuplot_commands.gnuplot
+    set -l plot_base_name (path basename -- $whole_data_csv)
+    echo "
+        binwidth = 599
+        bin(val) = binwidth * floor(val / binwidth)
+        set xrange [1e7:1.02e7]
+        data_1 = '$whole_data_cnt_csv'
+        set datafile separator '|'
+        set terminal qt 0 size 1800,900 noenhanced antialias persist raise
+        set title '"(status function)"'
+        plot \
+            data_1 using 1:2 smooth frequency title '$plot_base_name outer' with linespoints \
+            , data_1 using 1:3 smooth frequency title '$plot_base_name profiler' with linespoints \
+            , data_1 using 1:4 smooth frequency title '$plot_base_name inner' with linespoints
+    " | sed 's/        //' > $gnuplot_commands
+    gnuplot $gnuplot_commands
+end
+#-------------------------------------------------------------------------------
+function plot_normalized_data -a work_dir whole_data_csv qt_window_index
+    set -l normalized_data_csv $work_dir/normalized_data.csv
+    normalize_whole_data $work_dir $whole_data_csv > $normalized_data_csv
+    set -l gnuplot_commands $work_dir/gnuplot_commands.gnuplot
+    set -l plot_base_name (path basename -- $whole_data_csv | string replace --all '_' '\\_')
+    echo "
+        binwidth = 500
+        bin(val) = binwidth * floor(val / binwidth)
+        data_1 = '$normalized_data_csv'
+        set datafile separator '|'
+        set terminal qt $qt_window_index size 1800,900
+        set xrange [0:1e5]
+        plot \
+            data_1 using (bin(\$1)):(1.0) smooth frequency title '$plot_base_name outer' \
+            , data_1 using (bin(\$2)):(1.0) smooth frequency title '$plot_base_name profiler' \
+            , data_1 using (bin(\$3)):(1.0) smooth frequency title '$plot_base_name inner'
+    " | sed 's/        //' > $gnuplot_commands
+    gnuplot --persist $gnuplot_commands
+end
+#-------------------------------------------------------------------------------
+function plot_overhead_error_delta -a work_dir whole_data_csv
+    set -l normalized_data_csv $work_dir/normalized_data.csv
+    set -l db $work_dir/db.sqlite3
+    set -l bin_width 500
+    sqlite3 "$db" \
+        "create table t(f1 int, f2 int, f3 int, f4 int, f5 int, f6 int, f7 int);" \
+        ".import --csv '$whole_data_csv' t"
+    echo "A - "(date -In) (sqlite3 $db "select count(*) from t;")
+    sqlite3 "$db" \
+        "create table a as select (f3 - f2) - f4 as overhead, (f7 - f6) - f4 as error, f4 - 10000000 as delta from t;"
+    echo "B - "(date -In) (sqlite3 $db "select count(*) from a;")
+    sqlite3 "$db" \
+        "create table b(x int, overhead int);" \
+        "insert into b select $bin_width * floor(overhead / $bin_width) as x, count(*) v from a group by x order by x;" \
+        "create index b_x on b(x);"
+    echo "C - "(date -In) (sqlite3 $db "select count(*) from b;")
+    sqlite3 "$db" \
+        "create table c(x int, error int);" \
+        "insert into c select $bin_width * floor(error / $bin_width) as x, count(*) as v from a group by x order by x;" \
+        "create index c_x on c(x);"
+    echo "D - "(date -In) (sqlite3 $db "select count(*) from c;")
+    sqlite3 "$db" \
+        "create table d(x int, delta int);" \
+        "insert into d select $bin_width * floor(delta / $bin_width) as x, count(*) as v from a group by x order by x;" \
+        "create index d_x on d(x);"
+    echo "E - "(date -In) (sqlite3 $db "select count(*) from d;")
+    sqlite3 "$db" \
+        "create table e(x int primary key);" \
+        "insert into e select x from b union select x from c union select x from d order by x;"
+    echo "F - "(date -In) (sqlite3 $db "select count(*) from e;")
+    sqlite3 "$db" \
+        "create table f as select
+                cast (e.x as int) as x
+                , overhead
+                , error
+                , delta
+            from
+                          e             
+                left join b on e.x = b.x
+                left join c on e.x = c.x
+                left join d on e.x = d.x
+            group by
+                e.x
+        ;" \
+        "select * from f order by x;" \
+        > $normalized_data_csv
+        # cp -f -v $normalized_data_csv /tmp/normalized_data.csv
+    set -l gnuplot_commands $work_dir/gnuplot_commands.gnuplot
+    set -l plot_base_name (path basename -- $whole_data_csv | string replace --all '_' '\\_')
+    echo "
+        data_1 = '$normalized_data_csv'
+        set datafile separator '|'
+        set terminal qt size 1800,900
+        # set x1range [0:2e5]
+        # set x2range [0:1e4]
+        # set x2tics
+        set xrange [0:1.25e5]
+        set y2tics
+        plot \
+            data_1 using 1:2 title '$plot_base_name overhead' with linespoints \
+            , data_1 using 1:3 title '$plot_base_name error (y2)' axes x1y2 with linespoints \
+            , data_1 using 1:4 title '$plot_base_name delta' with linespoints
+    " | sed 's/        //' > $gnuplot_commands
+    gnuplot --persist $gnuplot_commands
+end
+#-------------------------------------------------------------------------------
+function plot_overhead_accumulated_moving_average -a work_dir whole_data_csv
+    set -l data_csv $work_dir/data.csv
+    set -l db $work_dir/db.sqlite3
+    set -l order_clause "order by v"
+    # set -l order_clause
+    sqlite3 $db \
+        "create table t(f1 int, f2 int, f3 int, f4 int, f5 int, f6 int, f7 int);" \
+        ".import --csv '$whole_data_csv' t" \
+        \
+        "create temp table overhead(v real);" \
+        "insert into overhead select (f3 - f2) - f4 as v from t $order_clause;" \
+        \
+        "create temp table error(v real);" \
+        "insert into error select (f7 - f6) - f4 as v from t $order_clause;" \
+        \
+        "create temp table delta(v real);" \
+        "insert into delta select f4 - 10000000 as v from t $order_clause;" \
+        \
+        "create table data_csv(i int primary key, overhead real, error real, delta real);" \
+        "insert into data_csv select
+            overhead.rowid,
+            1.0 * (sum(overhead.v) over (order by overhead.rowid range between unbounded preceding and current row) / overhead.rowid) as overhead,
+            1.0 * (sum(error.v)    over (order by error.rowid    range between unbounded preceding and current row) / error.rowid)    as error,
+            1.0 * (sum(delta.v)    over (order by delta.rowid    range between unbounded preceding and current row) / delta.rowid)    as delta
+        from 
+            overhead left join
+            error on error.rowid = overhead.rowid left join
+            delta on delta.rowid = overhead.rowid
+        order by
+            overhead.rowid;" \
+        "select * from data_csv;" > $data_csv
+
+    wc -l $data_csv
+    head -n 1 $data_csv
+
+    set -l gnuplot_commands $work_dir/gnuplot_commands.gnuplot
+    set -l plot_base_name (path basename -- $whole_data_csv | string replace --all '_' '\\_')
+    set -l y_ranges (sqlite3 $db "select min(overhead), max(overhead), min(error), max(error), min(delta), max(delta) from data_csv;" | string split '|')
+    echo $y_ranges
+    #
+    # The distribution of the axes and y ranges should be
+    # replaced by a smarter algorithm.
+    # The smarter algorithm was deemed premature optmization.
+    # In x1y1 overhead and delta, with yrange set to 0 and the
+    # higher of $y_ranges[2] and $y_ranges[6].
+    #
+    # set -l y_max_x1y1
+    # if test $y_ranges[2] -gt $y_ranges[6]
+    #     set y_max_x1y1 $y_ranges[2]
+    # else
+    #     set y_max_x1y1 $y_ranges[6]
+    # end
+    echo "
+        data_1 = '$data_csv'
+        set datafile separator '|'
+        set terminal qt $qt_window_index size 900,900
+        set ytics
+        # set yrange [0:$y_max_x1y1]
+        set y2tics
+        # set y2range [0:$y_ranges[4]]
+        # plot data_1 every 500 using 1:2 title '$plot_base_name overhead' with linespoints
+
+        #
+        # For comparison purposes set y max to 120000 and y2max to 800
+        #
+        set yrange [0:120000]
+        set y2range [0:800]
+
+        plot \
+            data_1 every 50 using 1:2 title '$plot_base_name overhead' with linespoints, \
+            data_1 every 50 using 1:3 title '$plot_base_name error (y2)' axes x1y2 with linespoints, \
+            data_1 every 50 using 1:4 title '$plot_base_name delta' with linespoints
+
+        #
+        # Without the sort, the overhead range does not fit anymore.
+        #
+        # plot \
+        #     data_1 every 50 using 1:3 title '$plot_base_name error (y2)' axes x1y2 with linespoints, \
+        #     data_1 every 50 using 1:4 title '$plot_base_name delta' with linespoints
+
+        # plot \
+        #     data_1 using 1:2 title '$plot_base_name overhead with linespoints
+
+    " | sed 's/        //' > $gnuplot_commands
+    gnuplot --persist $gnuplot_commands
+end
+#-------------------------------------------------------------------------------
+function check_gamma_distribution -a work_dir shape scale num_samples
+    set -l tmp_cpp $work_dir/tmp.cpp
+    set -l tmp_exe $work_dir/tmp.exe
+    set -l tmp_txt $work_dir/tmp.txt
+    test -z "$(string trim $shape)"
+        and set shape 9.0
+    test -z "$(string trim $scale)"
+        and set scale 0.5
+    test -z "$(string trim $num_samples)"
+        and set num_samples 1000000
+    echo "// https://en.cppreference.com/cpp/numeric/random/gamma_distribution
+        #include <iostream>
+        #include <map>
+        #include <random>
+
+        int main()
+        {
+            std::random_device rd;
+            std::mt19937 gen(rd());
+
+            std::gamma_distribution<> d($shape, $scale);
+
+            for (int n = 0; n != $num_samples; ++n)
+                std::cout << d(gen) << std::endl;
+
+            return 0;
+        }" | sed 's/        //' > $tmp_cpp
+    g++ $tmp_cpp -o $tmp_exe
+    and $tmp_exe > $tmp_txt
+    and begin
+        set -l gnuplot_commands $work_dir/gnuplot_commands.gnuplot
+        set -l plot_base_name (path basename -- $whole_data_csv)
+        echo "
+            data_1 = '$tmp_txt'
+            plot newhistogram, data_1 using (\$1):(1.0) bins=500
+        " | sed 's/            //' > $gnuplot_commands
+        gnuplot --persist $gnuplot_commands
+    end
+end
+#-------------------------------------------------------------------------------
+set -l work_dir (mktemp --directory --tmpdir)
+trap "rm -f -r $work_dir" EXIT INT QUIT TERM
+switch "$argv[1]"
+    case gamma_dist_coefs
+        gamma_dist_coefs $work_dir $argv[2..]
+    case normalize_whole_data
+        normalize_whole_data $work_dir $argv[2..]
+    case plot_whole_data
+        plot_whole_data $work_dir $argv[2..]
+    case plot_whole_data_sqlite3
+        plot_whole_data_sqlite3 $work_dir $argv[2..]
+    case plot_normalized_data
+        plot_normalized_data $work_dir $argv[2..]
+    case plot_overhead_error_delta
+        plot_overhead_error_delta $work_dir $argv[2..]
+    case plot_overhead_accumulated_moving_average
+        plot_overhead_accumulated_moving_average $work_dir $argv[2..]
+    case check_gamma_distribution # https://en.cppreference.com/cpp/numeric/random/gamma_distribution
+        check_gamma_distribution $work_dir $argv[2..]
+end
+#-------------------------------------------------------------------------------
+# fish script 001
+
+Saving for later reference:
+1. power save with barrier (whole_data-1-power_save-1.csv)
+    settings: --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --DEBUG_MT_ISSUES=0 --call_count=5000 --sleep_time_usec=10000 --thread_count=200
+    num records: 1000000 (5000 calls, 200 threads)
+    min overhead (ns): 1920
+    avg overhead (ns): 102367.890967
+    max overhead (ns): 44417081
+    min error (ns): 70
+    avg error (ns): 746.793107
+    max error (ns): 4597043
+    45.31user 54.42system 1:06.55elapsed 149%CPU (0avgtext+0avgdata 62192maxresident)k
+    0inputs+70160outputs (0major+884028minor)pagefaults 0swaps
+2. performance with barrier():
+    settings: --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --DEBUG_MT_ISSUES=0 --call_count=5000 --sleep_time_usec=10000 --thread_count=200
+    num records: 1000000 (5000 calls, 200 threads)
+    min overhead (ns): 1573
+    avg overhead (ns): 111584.523628
+    max overhead (ns): 17186946
+    min error (ns): 45
+    avg error (ns): 167.07773
+    max error (ns): 101479
+    13.56user 17.47system 0:56.68elapsed 54%CPU (0avgtext+0avgdata 62216maxresident)k
+    0inputs+69536outputs (0major+883774minor)pagefaults 0swaps
+
+
+
+(avgB * numB - avgA * numA) / (numB - numA)
