@@ -144,6 +144,12 @@ end
 #-------------------------------------------------------------------------------
 function plot_whole_data_sqlite3 -a work_dir whole_data_csv
     #
+    # Collecting and analyzing the data:
+    #
+    # > begin; set -l d /tmp/profiler_2; test -d $d; or mkdir -p $d; test 0 -lt (count $d/*); and rm -f -r $d/*; command time ./test_012.fish --PROFILER_DATA_DIR=$d --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --call_count=5000 --sleep_time_usec=10000 --thread_count=200; end
+    # > cp -v /tmp/profiler_2/whole_data.csv whole_data-4-performance-barrier_warmup.csv
+    # > fish (sed -n -e '/^# fish script 001$/,/^# fish script 001$/p' /home/edudfla/src/github/mishmash/func_intercept/profiler/test/012/plotting_the_million_values.txt | psub) plot_whole_data_sqlite3 whole_data-4-performance-barrier_warmup.csv
+    #
     # `plot_whole_data` is showing regular intervals with half the frequency
     # for `profiler` and `outer`.
     # Check if it has to do with the way the discretization is done.
