@@ -28,7 +28,7 @@ extern char *program_invocation_short_name;
 extern intercepted_function_t intercepted_functions[];
 //------------------------------------------------------------------------------
 typedef struct {
-#if 0 == PROFILE_LIST_INCREASE
+#if -1 == PROFILE_LIST_INCREASE || 0 == PROFILE_LIST_INCREASE
 #else
     pid_t thread_id;
     pthread_t thread_self;
@@ -39,7 +39,7 @@ typedef struct {
     FILE *csv;
 } thread_profiler_t;
 //------------------------------------------------------------------------------
-#if 0 == PROFILE_LIST_INCREASE
+#if -1 == PROFILE_LIST_INCREASE || 0 == PROFILE_LIST_INCREASE
 static thread_profiler_t profiled_thread = {0};
 #else
 typedef struct thread_profiler_list {
@@ -59,12 +59,13 @@ void __attribute__ ((constructor)) setup_profiler()
         i_f->function_target = dlsym(RTLD_NEXT, i_f->function_name);
         ++ i_f;
     }
-#if 0 == PROFILE_LIST_INCREASE
-    // SIGSEGV char csv_path[1024];
-    // SIGSEGV snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-0-XXXXXX.csv",
-    // SIGSEGV     program_invocation_short_name, getpid());
-    // SIGSEGV int result = mkstemps(csv_path, 4);
-    // SIGSEGV profiled_thread.csv = fopen(csv_path, "w");
+#if -1 == PROFILE_LIST_INCREASE
+    char csv_path[1024];
+    snprintf(csv_path, 1024, STR_B(PROFILER_DATA_DIR) "/profiler-%s-%d-%d-XXXXXX.csv",
+        program_invocation_short_name, getpid(), gettid());
+    int result = mkstemps(csv_path, 4);
+    profiled_thread.csv = fopen(csv_path, "w");
+#elif 0 == PROFILE_LIST_INCREASE
 #else
     number_active_profiled_threads = 0;
     profiled_threads_length = PROFILE_LIST_INCREASE;
@@ -75,9 +76,10 @@ void __attribute__ ((constructor)) setup_profiler()
 //------------------------------------------------------------------------------
 void __attribute__((destructor)) teardown_profiler()
 {
-#if 0 == PROFILE_LIST_INCREASE
-    // SIGSEGV fflush(profiled_thread.csv);
-    // SIGSEGV fclose(profiled_thread.csv);
+#if -1 == PROFILE_LIST_INCREASE
+    fflush(profiled_thread.csv);
+    fclose(profiled_thread.csv);
+#elif 0 == PROFILE_LIST_INCREASE
 #else
     //
     // TODO: confirm if this destructor is actually invoked.
@@ -118,14 +120,9 @@ void __attribute__((destructor)) teardown_profiler()
     // pthread_mutex_destroy(&profiled_threads_mutex);
 #endif
 }
-#if 0 == PROFILE_LIST_INCREASE
-//
-// It turns out that if the file is opened in one thread and accessed in other
-// thread a SIGSEGV is thrown.
-// Because of that the single threaded version of find_thread_context cannot
-// be as simple as a macro.
-//
-// SIGSEGV: #define find_thread_context() (&profiled_thread)
+#if -1 == PROFILE_LIST_INCREASE
+#define find_thread_context() (&profiled_thread)
+#elif 0 == PROFILE_LIST_INCREASE
 static thread_profiler_t* find_thread_context()
 {
     if(NULL == profiled_thread.csv) {
