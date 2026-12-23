@@ -58,7 +58,6 @@ function main -a work_dir
     gcc $global_cflags $test_dir/test_007_main.c -ltest_007_lib -L$work_dir -I$test_dir -o $work_dir/test_007_main
         or return 1
     set -lx test_007_main_output $work_dir/test_007_main_output.txt
-    set -l call_count 1000
     begin
         set -lx LD_LIBRARY_PATH "$work_dir:$LD_LIBRARY_PATH"
         set -lx LD_PRELOAD $work_dir/libprofiler.so

@@ -218,15 +218,19 @@ function plot_whole_data_sqlite3 -a work_dir whole_data_csv
     echo "
         binwidth = 599
         bin(val) = binwidth * floor(val / binwidth)
-        set xrange [1e7:1.02e7]
+        set xrange [1e7:1.03e7]
         data_1 = '$whole_data_cnt_csv'
         set datafile separator '|'
         set terminal qt 0 size 1800,900 noenhanced antialias persist raise
         set title '"(status function)"'
+        set key textcolor 'orange'
+        set border 3 behind linewidth 1 linecolor rgb 'yellow'
+        set tics textcolor rgb 'green'
+        # in ~/.config/gnuplot/qtterminal.conf, section '[view]': backgroundColor=black
         plot \
-            data_1 using 1:2 smooth frequency title '$plot_base_name outer' with linespoints \
-            , data_1 using 1:3 smooth frequency title '$plot_base_name profiler' with linespoints \
-            , data_1 using 1:4 smooth frequency title '$plot_base_name inner' with linespoints
+            data_1 using 1:2 title '$plot_base_name outer' with linespoints \
+            , data_1 using 1:3 title '$plot_base_name profiler' with linespoints \
+            , data_1 using 1:4 title '$plot_base_name inner' with linespoints
     " | sed 's/        //' > $gnuplot_commands
     gnuplot $gnuplot_commands
 end
