@@ -2,9 +2,19 @@
 
 import argparse
 import math
+import sys
 
 class wafer_layout(object):
 
+    #
+    # Method 1.
+    # The "no premature optimization" method.
+    # For every die checks if all the four corners are inside the wafer
+    # comparing the square of the distance of the farthest corner to the
+    # center of the wafer and the square of the wafer radius.
+    # In a sense it is not the optimization baseline because already avoids
+    # a costly square root operation.
+    #
     def _is_inside_wafer(self, wafer_radius_squared, die_width, die_height, x_left, y_bottom):
         if x_left > 0:
             if y_bottom > 0:
@@ -41,7 +51,12 @@ class wafer_layout(object):
         while 0 < self._layout_rows(wafer_radius_squared, die_width, die_height, x_left_center, y_bottom):
             y_bottom += die_height
 
-
+    #
+    # Method 2.
+    # An optimization of the method 1 by segregating first in halves and then
+    # in quadrants and additionally uses an optimized accumulation of the
+    # square of the radius ((a + b)^2 = a^2 + 2*a*b + b^2).
+    #
     def _layout_rows_lower_left_quadrant(self, wafer_radius, die_width, die_height, x, y):
         x_max_2 = wafer_radius * wafer_radius - y * y
         x_2 = x * x
@@ -99,17 +114,145 @@ class wafer_layout(object):
         self._layout_columns_lower_half(wafer_radius, die_width, die_height, die_width / 2, die_height / 2)
         self._layout_columns_upper_half(wafer_radius, die_width, die_height, die_width / 2, die_height / 2)
 
+    #
+    # Optimization over method 2 taking into account the symmetry which allows
+    # mirroring. Only one quadrant actually needs to be calculated. The others
+    # can be mirrored on x, on y, and on origin.
+    # The choice of the lower left quadrant is convenient because the x and y
+    # coordinates are for the lower left corner which makes the iteration and
+    # comparison with the limits easier (no need to evaluate one step ahead).
+    #
+    def _layout_columns_quarter_mirrored(self, wafer_radius, die_width, die_height, count_only=False):
+        num_dies = 0
+        y = die_height / 2
+        while y <= wafer_radius:
+            x = die_width / 2
+            x_max_2 = wafer_radius * wafer_radius - y * y
+            x_2 = x * x
+            die_width_2 = die_width * die_width
+            while x_2 <= x_max_2:
+                if not count_only:
+                    print(f"{-x} {-y} {die_width} {die_height}")
+                num_dies += 1
+                if x > die_width:
+                    if not count_only:
+                        print(f"{x - die_height} {-y} {die_width} {die_height}")
+                    num_dies += 1
+                if y > die_height:
+                    if not count_only:
+                        print(f"{-x} {y - die_width} {die_width} {die_height}")
+                    num_dies += 1
+                if x > die_width and y > die_height:
+                    if not count_only:
+                        print(f"{x - die_height} {y - die_width} {die_width} {die_height}")
+                    num_dies += 1
+                x_2 += 2 * x * die_width + die_width_2
+                x += die_width
+            y += die_height
+        return num_dies
+
+    #
+    # The actual advantage of method 3 ("quarter mirrored") is that it made it
+    # easier to extend for the central die centered only in x, or y, or no
+    # central die (coordinate with x equals 0 and y equals 0 is a corner of
+    # eacho of the four central dies).
+    #
+    def _layout_columns_die_aligned(self, wafer_radius, die_width, die_height, x_0_off_dies, y_0_off_dies, count_only=False):
+        num_dies = 0
+        if x_0_off_dies:
+            y = die_height
+        else:
+            y = die_height / 2
+        while y <= wafer_radius:
+            if y_0_off_dies:
+                x = die_width
+            else:
+                x = die_width / 2
+            x_max_2 = wafer_radius * wafer_radius - y * y
+            x_2 = x * x
+            die_width_2 = die_width * die_width
+            while x_2 <= x_max_2:
+                if not count_only:
+                    print(f"{-x} {-y} {die_width} {die_height}")
+                num_dies += 1
+                if x >= die_width:
+                    if not count_only:
+                        print(f"{x - die_height} {-y} {die_width} {die_height}")
+                    num_dies += 1
+                if y >= die_height:
+                    if not count_only:
+                        print(f"{-x} {y - die_width} {die_width} {die_height}")
+                    num_dies += 1
+                if x >= die_width and y >= die_height:
+                    if not count_only:
+                        print(f"{x - die_height} {y - die_width} {die_width} {die_height}")
+                    num_dies += 1
+                x_2 += 2 * x * die_width + die_width_2
+                x += die_width
+            y += die_height
+        return num_dies
+
     def main(self):
         parser = argparse.ArgumentParser(description="wafer_layout")
         parser.add_argument("--wafer-radius", "-r", type=float, help="Radius im mm of the wafer")
         parser.add_argument("--die-width", "-w", type=float, help="Width in mm of the die")
         parser.add_argument("--die-height", "-e", type=float, help="Height in mm of the die")
-        parser.add_argument("--old-method", "-o", action='store_true', help="Use old method")
+        parser.add_argument("--use-method", "-m", type=int, choices=[1, 2, 3, 41, 42, 43, 905050], help="Use old method")
+        parser.add_argument("--repeat", "-p", type=int, default=1, help="Repetitions")
         args = parser.parse_args()
-        if args.old_method:
-            self._layout_columns(args.wafer_radius, args.die_width, args.die_height)
-        else:
-            self._layout_columns_halves(args.wafer_radius, args.die_width, args.die_height)
+        # print(f"repeat = {args.repeat}", file=sys.stderr)
+        #
+        # It was seen that the optimization is marginal, with methods 2 and 3
+        # showing about the same performance for heavier demands and all
+        # methods performing about the same for regular to lo demands, with
+        # method 3 slightly better than method 2 and method 2 slightly better
+        # than method 1.
+        #
+        # > for m in 1 2 3; set -l t_i (date +%s%N); ./wafer_layout.py -r 150 -w 5 -e 5 -m $m -p 10000 1>/dev/null 2>&1; set -l t_f (date +%s%N); echo $m (math $t_f - $t_i); end
+        # 1 40311854080
+        # 2 36248687616
+        # 3 36505113600
+        # > for m in 1 2 3; set -l t_i (date +%s%N); ./wafer_layout.py -r 150 -w 10 -e 10 -m $m -p 10000 1>/dev/null 2>&1; set -l t_f (date +%s%N); echo $m (math $t_f - $t_i); end
+        # 1 7068738560
+        # 2 5926357504
+        # 3 5893148160
+        # > for m in 1 2 3; set -l t_i (date +%s%N); ./wafer_layout.py -r 150 -w 20 -e 20 -m $m -p 10000 1>/dev/null 2>&1; set -l t_f (date +%s%N); echo $m (math $t_f - $t_i); end
+        # 1 1876462080
+        # 2 1508380672
+        # 3 1281078016
+        # > for m in 1 2 3; set -l t_i (date +%s%N); ./wafer_layout.py -r 150 -w 20 -e 20 -m $m -p 10000 1>/dev/null 2>&1; set -l t_f (date +%s%N); echo $m (math $t_f - $t_i); end
+        # 1 1791659264
+        # 2 1332467200
+        # 3 1445644032
+        # > for m in 1 2 3; set -l t_i (date +%s%N); ./wafer_layout.py -r 150 -w 20 -e 20 -m $m -p 10000 1>/dev/null 2>&1; set -l t_f (date +%s%N); echo $m (math $t_f - $t_i); end
+        # 1 1819102976
+        # 2 1510850816
+        # 3 1268598272
+        #
+        if args.use_method == 1:
+            for i in range(0, args.repeat):
+                self._layout_columns(args.wafer_radius, args.die_width, args.die_height)
+        elif args.use_method == 2:
+            for i in range(0, args.repeat):
+                self._layout_columns_halves(args.wafer_radius, args.die_width, args.die_height)
+        elif args.use_method == 3:
+            for i in range(0, args.repeat):
+                self._layout_columns_quarter_mirrored(args.wafer_radius, args.die_width, args.die_height)
+        elif args.use_method == 41:
+            for i in range(0, args.repeat):
+                self._layout_columns_die_aligned(args.wafer_radius, args.die_width, args.die_height, False, True)
+        elif args.use_method == 42:
+            for i in range(0, args.repeat):
+                self._layout_columns_die_aligned(args.wafer_radius, args.die_width, args.die_height, True, False)
+        elif args.use_method == 43:
+            for i in range(0, args.repeat):
+                self._layout_columns_die_aligned(args.wafer_radius, args.die_width, args.die_height, True, True)
+        elif args.use_method == 905050:
+            for i in range(10, 510, 5):
+                for j in range(i, 510, 5):
+                    print(f"{i / 10} {j / 10} 3 {self._layout_columns_quarter_mirrored(150, i / 10, j / 10, count_only=True)}")
+                    print(f"{i / 10} {j / 10} 41 {self._layout_columns_die_aligned(150, i / 10, j / 10, True, False, count_only=True)}")
+                    print(f"{i / 10} {j / 10} 43 {self._layout_columns_die_aligned(150, i / 10, j / 10, True, True, count_only=True)}")
 
 if __name__ == "__main__":
-    wafer_layout().main()
+    sys.exit(wafer_layout().main())
