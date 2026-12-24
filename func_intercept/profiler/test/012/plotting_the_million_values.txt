@@ -130,8 +130,8 @@ function plot_whole_data -a work_dir whole_data_csv qt_window_index
         # set xrange [1e7:1.02e7]
         data_1 = '$whole_data_csv'
         set datafile separator comma
-        set terminal qt $qt_window_index size 1800,900 noenhanced antialias persist raise
-        set title '"(status function)"'
+        set terminal qt $qt_window_index size 1800,900 antialias persist raise
+        set title '"(status function | string replace --all '_' '\\_')"' textcolor rgb 'white'
         # plot \
         #     data_1 using (bin(\$4)):(1.0) smooth frequency title '$plot_base_name inner' with linespoints
         plot \
@@ -221,12 +221,13 @@ function plot_whole_data_sqlite3 -a work_dir whole_data_csv
         set xrange [1e7:1.03e7]
         data_1 = '$whole_data_cnt_csv'
         set datafile separator '|'
-        set terminal qt 0 size 1800,900 noenhanced antialias persist raise
-        set title '"(status function)"'
+        set terminal qt 0 size 1800,900 antialias persist raise
+        set title '"(status function | string replace --all '_' '\\_')"' textcolor rgb 'white'
         set key textcolor 'orange'
         set border 3 behind linewidth 1 linecolor rgb 'yellow'
         set tics textcolor rgb 'green'
         # in ~/.config/gnuplot/qtterminal.conf, section '[view]': backgroundColor=black
+        set object 1 rectangle from screen 0,0 to graph 1,1 fc rgb 'black' behind
         plot \
             data_1 using 1:2 title '$plot_base_name outer' with linespoints \
             , data_1 using 1:3 title '$plot_base_name profiler' with linespoints \
@@ -259,6 +260,13 @@ function plot_overhead_error_delta -a work_dir whole_data_csv
     set -l normalized_data_csv $work_dir/normalized_data.csv
     set -l db $work_dir/db.sqlite3
     set -l bin_width 500
+    #
+    # It was seen that error is majorly in the range between
+    # 0 nanoseconds and 10000 nanoseconds.
+    # Because of that the bin width was lowered.
+    # With the lower bin the y axis may be unique to all plots.
+    #
+    set -l bin_width_error 8
     sqlite3 "$db" \
         "create table t(f1 int, f2 int, f3 int, f4 int, f5 int, f6 int, f7 int);" \
         ".import --csv '$whole_data_csv' t"
@@ -273,7 +281,7 @@ function plot_overhead_error_delta -a work_dir whole_data_csv
     echo "C - "(date -In) (sqlite3 $db "select count(*) from b;")
     sqlite3 "$db" \
         "create table c(x int, error int);" \
-        "insert into c select $bin_width * floor(error / $bin_width) as x, count(*) as v from a group by x order by x;" \
+        "insert into c select $bin_width_error * floor(error / $bin_width_error) as x, count(*) as v from a group by x order by x;" \
         "create index c_x on c(x);"
     echo "D - "(date -In) (sqlite3 $db "select count(*) from c;")
     sqlite3 "$db" \
@@ -311,11 +319,19 @@ function plot_overhead_error_delta -a work_dir whole_data_csv
         # set x1range [0:2e5]
         # set x2range [0:1e4]
         # set x2tics
-        set xrange [0:1.25e5]
-        set y2tics
+        set xrange [0:2e5]
+        set x2range [0:5e3]
+        set title '"(status function | string replace --all '_' '\\_')"' textcolor rgb 'white'
+        set key textcolor 'orange'
+        set border 3 behind linewidth 1 linecolor rgb 'yellow'
+        set tics textcolor rgb 'green'
+        # in ~/.config/gnuplot/qtterminal.conf, section '[view]': backgroundColor=black
+        set object 1 rectangle from screen 0,0 to graph 1,1 fc rgb 'black' behind
+        # set x2tics textcolor rgb 'black'
+        # set y2tics textcolor rgb 'black'
         plot \
             data_1 using 1:2 title '$plot_base_name overhead' with linespoints \
-            , data_1 using 1:3 title '$plot_base_name error (y2)' axes x1y2 with linespoints \
+            , data_1 using 1:3 title '$plot_base_name error (x2y1)' axes x2y1 with linespoints \
             , data_1 using 1:4 title '$plot_base_name delta' with linespoints
     " | sed 's/        //' > $gnuplot_commands
     gnuplot --persist $gnuplot_commands
@@ -497,4 +513,53 @@ Saving for later reference:
 
 
 
+
+
+> begin; set -l d /tmp/profiler_007_-1; test -d $d; or mkdir -p $d; test 0 -lt (count $d/*); and rm -f -r $d/*; command time ./test_007.fish --PROFILER_DATA_DIR=$d --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=-1 --call_count=1000000 --sleep_time_usec=10000; end
+settings: --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=-1 --call_count=1000000 --sleep_time_usec=10000
+num records: 1000000
+min overhead (ns): 928
+avg overhead (ns): 11237.801854
+max overhead (ns): 2173508
+min error (ns): 108
+avg error (ns): 1269.856608
+max error (ns): 966929
+37.73user 34.49system 2:49:51elapsed 0%CPU (0avgtext+0avgdata 60816maxresident)k
+0inputs+0outputs (0major+33469minor)pagefaults 0swaps
+
+> begin; set -l d /tmp/profiler_010_0; test -d $d; or mkdir -p $d; test 0 -lt (count $d/*); and rm -f -r $d/*; command time ./test_010.fish --PROFILER_DATA_DIR=$d --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=0 --call_count=1000000 --sleep_time_usec=10000 --thread_count=1; end
+settings: --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=0 --DEBUG_MT_ISSUES=0 --call_count=1000000 --sleep_time_usec=10000 --thread_count=1
+num records: 1000000 (1000000 calls, 1 threads)
+min overhead (ns): 943
+avg overhead (ns): 11927.413966
+max overhead (ns): 2399859
+min error (ns): 75
+avg error (ns): 1393.645203
+max error (ns): 2119878
+39.07user 34.76system 2:49:52elapsed 0%CPU (0avgtext+0avgdata 62928maxresident)k
+0inputs+68888outputs (0major+38152minor)pagefaults 0swaps
+
+> begin; set -l d /tmp/profiler_012; test -d $d; or mkdir -p $d; test 0 -lt (count $d/*); and rm -f -r $d/*; command time ./test_012.fish  --PROFILER_DATA_DIR=$d --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --DEBUG_MT_ISSUES=0 --call_count=5000 --sleep_time_usec=10000 --thread_count=200; end
+settings: --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --DEBUG_MT_ISSUES=0 --call_count=5000 --sleep_time_usec=10000 --thread_count=200
+num records: 1000000 (5000 calls, 200 threads)
+min overhead (ns): 2060
+avg overhead (ns): 100959.024316
+max overhead (ns): 44199767
+min error (ns): 57
+avg error (ns): 739.096216
+max error (ns): 1084222
+47.98user 60.32system 1:11.84elapsed 150%CPU (0avgtext+0avgdata 62244maxresident)k
+0inputs+70184outputs (0major+1184907minor)pagefaults 0swaps
+
+nice = -20 (highest priority) > begin; set -l d /tmp/profiler_012; test -d $d; or mkdir -p $d; test 0 -lt (count $d/*); and rm -f -r $d/*; command time ./test_012.fish  --PROFILER_DATA_DIR=$d --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --DEBUG_MT_ISSUES=0 --call_count=5000 --sleep_time_usec=10000 --thread_count=200; end
+settings: --PROFILER_FLUSH_EVERY_RECORD=0 --PROFILE_LIST_INCREASE=200 --DEBUG_MT_ISSUES=0 --call_count=5000 --sleep_time_usec=10000 --thread_count=200
+num records: 1000000 (5000 calls, 200 threads)
+min overhead (ns): 2100
+avg overhead (ns): 104371.136767
+max overhead (ns): 48572128
+min error (ns): 65
+avg error (ns): 695.588302
+max error (ns): 281770
+48.56user 60.63system 1:11.20elapsed 153%CPU (0avgtext+0avgdata 62240maxresident)k
+0inputs+70192outputs (0major+1184845minor)pagefaults 0swaps
 (avgB * numB - avgA * numA) / (numB - numA)
