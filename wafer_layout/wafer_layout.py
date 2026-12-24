@@ -122,7 +122,7 @@ class wafer_layout(object):
     # coordinates are for the lower left corner which makes the iteration and
     # comparison with the limits easier (no need to evaluate one step ahead).
     #
-    def _layout_columns_quarter_mirrored(self, wafer_radius, die_width, die_height, count_only=False):
+    def _layout_quarter_mirrored(self, wafer_radius, die_width, die_height, count_only=False):
         num_dies = 0
         y = die_height / 2
         while y <= wafer_radius:
@@ -136,15 +136,15 @@ class wafer_layout(object):
                 num_dies += 1
                 if x > die_width:
                     if not count_only:
-                        print(f"{x - die_height} {-y} {die_width} {die_height}")
+                        print(f"{x - die_width} {-y} {die_width} {die_height}")
                     num_dies += 1
                 if y > die_height:
                     if not count_only:
-                        print(f"{-x} {y - die_width} {die_width} {die_height}")
+                        print(f"{-x} {y - die_height} {die_width} {die_height}")
                     num_dies += 1
                 if x > die_width and y > die_height:
                     if not count_only:
-                        print(f"{x - die_height} {y - die_width} {die_width} {die_height}")
+                        print(f"{x - die_width} {y - die_height} {die_width} {die_height}")
                     num_dies += 1
                 x_2 += 2 * x * die_width + die_width_2
                 x += die_width
@@ -155,9 +155,9 @@ class wafer_layout(object):
     # The actual advantage of method 3 ("quarter mirrored") is that it made it
     # easier to extend for the central die centered only in x, or y, or no
     # central die (coordinate with x equals 0 and y equals 0 is a corner of
-    # eacho of the four central dies).
+    # each of the four central dies).
     #
-    def _layout_columns_die_aligned(self, wafer_radius, die_width, die_height, x_0_off_dies, y_0_off_dies, count_only=False):
+    def _layout_die_aligned(self, wafer_radius, die_width, die_height, x_0_off_dies, y_0_off_dies, count_only=False):
         num_dies = 0
         if x_0_off_dies:
             y = die_height
@@ -177,27 +177,99 @@ class wafer_layout(object):
                 num_dies += 1
                 if x >= die_width:
                     if not count_only:
-                        print(f"{x - die_height} {-y} {die_width} {die_height}")
+                        print(f"{x - die_width} {-y} {die_width} {die_height}")
                     num_dies += 1
                 if y >= die_height:
                     if not count_only:
-                        print(f"{-x} {y - die_width} {die_width} {die_height}")
+                        print(f"{-x} {y - die_height} {die_width} {die_height}")
                     num_dies += 1
                 if x >= die_width and y >= die_height:
                     if not count_only:
-                        print(f"{x - die_height} {y - die_width} {die_width} {die_height}")
+                        print(f"{x - die_width} {y - die_height} {die_width} {die_height}")
                     num_dies += 1
                 x_2 += 2 * x * die_width + die_width_2
                 x += die_width
             y += die_height
         return num_dies
 
+    def _print_ne_se_sw_nw(self, x, y, die_width, die_height, ne_se_sw_nw_mask):
+        if 0 == ne_se_sw_nw_mask: # NE
+            print(f"{x} {y} {die_width} {die_height}")
+        elif 1 == ne_se_sw_nw_mask: # SE
+            print(f"{x} {y + die_height} {die_width} {-die_height}")
+        elif 2 == ne_se_sw_nw_mask: # SW
+            print(f"{x + die_width} {y + die_height} {-die_width} {-die_height}")
+        elif 3 == ne_se_sw_nw_mask: # NW
+            print(f"{x + die_width} {y} {-die_width} {die_height}")
+        elif 4 == ne_se_sw_nw_mask: # N (convergent)
+            if x >= 0:
+                if y >= 0: # SW
+                    print(f"{x + die_width} {y + die_height} {-die_width} {-die_height}")
+                else: # NW
+                    print(f"{x + die_width} {y} {-die_width} {die_height}")
+            else:
+                if y >= 0: # SE
+                    print(f"{x} {y + die_height} {die_width} {-die_height}")
+                else: # NE
+                    print(f"{x} {y} {die_width} {die_height}")
+        elif 5 == ne_se_sw_nw_mask: # S (divergent)
+            if x >= 0:
+                if y >= 0: # NE
+                    print(f"{x} {y} {die_width} {die_height}")
+                else: # SE
+                    print(f"{x} {y + die_height} {die_width} {-die_height}")
+            else:
+                if y >= 0: # NW
+                    print(f"{x + die_width} {y} {-die_width} {die_height}")
+                else: # SW
+                    print(f"{x + die_width} {y + die_height} {-die_width} {-die_height}")
+
+    def _layout_arrows(self, wafer_radius, die_width, die_height, bit_mask):
+        x_0_off_dies = 0 != 0b00001 & bit_mask
+        y_0_off_dies = 0 != 0b00010 & bit_mask
+        ne_se_sw_nw_mask = (0b11100 & bit_mask) >> 2
+        if y_0_off_dies:
+            y = die_height
+        else:
+            y = die_height / 2
+        while y <= wafer_radius:
+            if x_0_off_dies:
+                x = die_width
+            else:
+                x = die_width / 2
+            x_max_2 = wafer_radius * wafer_radius - y * y
+            x_2 = x * x
+            die_width_2 = die_width * die_width
+            while x_2 <= x_max_2:
+                # bits 3 to 5:
+                # 0 -> NE
+                # 1 -> SE
+                # 2 -> SW
+                # 3 -> SE
+                # 4 -> N (convergent)
+                # 5 -> S (divergent)
+                self._print_ne_se_sw_nw(-x, -y, die_width, die_height, ne_se_sw_nw_mask)
+                if x >= die_width:
+                    self._print_ne_se_sw_nw(x - die_width, -y, die_width, die_height, ne_se_sw_nw_mask)
+                if y >= die_height:
+                    self._print_ne_se_sw_nw(-x, y - die_height, die_width, die_height, ne_se_sw_nw_mask)
+                if x >= die_width and y >= die_height:
+                    self._print_ne_se_sw_nw(x - die_width, y - die_height, die_width, die_height, ne_se_sw_nw_mask)
+                x_2 += 2 * x * die_width + die_width_2
+                x += die_width
+            y += die_height
+
     def main(self):
         parser = argparse.ArgumentParser(description="wafer_layout")
         parser.add_argument("--wafer-radius", "-r", type=float, help="Radius im mm of the wafer")
         parser.add_argument("--die-width", "-w", type=float, help="Width in mm of the die")
         parser.add_argument("--die-height", "-e", type=float, help="Height in mm of the die")
-        parser.add_argument("--use-method", "-m", type=int, choices=[1, 2, 3, 41, 42, 43, 905050], help="Use old method")
+        parser.add_argument("--use-method", "-m", type=int, choices=[1, 2, 3, 41, 42, 43,
+            500000, 500100, 501000, 501100, 510000, 510100,
+            500001, 500101, 501001, 501101, 510001, 510101,
+            500010, 500110, 501010, 501110, 510010, 510110,
+            500011, 500111, 501011, 501111, 510011, 510111,
+            905050], help="Use old method")
         parser.add_argument("--repeat", "-p", type=int, default=1, help="Repetitions")
         args = parser.parse_args()
         # print(f"repeat = {args.repeat}", file=sys.stderr)
@@ -237,22 +309,24 @@ class wafer_layout(object):
                 self._layout_columns_halves(args.wafer_radius, args.die_width, args.die_height)
         elif args.use_method == 3:
             for i in range(0, args.repeat):
-                self._layout_columns_quarter_mirrored(args.wafer_radius, args.die_width, args.die_height)
+                self._layout_quarter_mirrored(args.wafer_radius, args.die_width, args.die_height)
         elif args.use_method == 41:
             for i in range(0, args.repeat):
-                self._layout_columns_die_aligned(args.wafer_radius, args.die_width, args.die_height, False, True)
+                self._layout_die_aligned(args.wafer_radius, args.die_width, args.die_height, False, True)
         elif args.use_method == 42:
             for i in range(0, args.repeat):
-                self._layout_columns_die_aligned(args.wafer_radius, args.die_width, args.die_height, True, False)
+                self._layout_die_aligned(args.wafer_radius, args.die_width, args.die_height, True, False)
         elif args.use_method == 43:
             for i in range(0, args.repeat):
-                self._layout_columns_die_aligned(args.wafer_radius, args.die_width, args.die_height, True, True)
+                self._layout_die_aligned(args.wafer_radius, args.die_width, args.die_height, True, True)
+        elif args.use_method >= 500000 and args.use_method <= 510111:
+            self._layout_arrows(args.wafer_radius, args.die_width, args.die_height, int("0b" + str(args.use_method - 500000), 2))
         elif args.use_method == 905050:
             for i in range(10, 510, 5):
                 for j in range(i, 510, 5):
-                    print(f"{i / 10} {j / 10} 3 {self._layout_columns_quarter_mirrored(150, i / 10, j / 10, count_only=True)}")
-                    print(f"{i / 10} {j / 10} 41 {self._layout_columns_die_aligned(150, i / 10, j / 10, True, False, count_only=True)}")
-                    print(f"{i / 10} {j / 10} 43 {self._layout_columns_die_aligned(150, i / 10, j / 10, True, True, count_only=True)}")
+                    print(f"{i / 10} {j / 10} 3 {self._layout_quarter_mirrored(150, i / 10, j / 10, count_only=True)}")
+                    print(f"{i / 10} {j / 10} 41 {self._layout_die_aligned(150, i / 10, j / 10, True, False, count_only=True)}")
+                    print(f"{i / 10} {j / 10} 43 {self._layout_die_aligned(150, i / 10, j / 10, True, True, count_only=True)}")
 
 if __name__ == "__main__":
     sys.exit(wafer_layout().main())
