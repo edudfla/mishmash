@@ -1,8 +1,9 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -u
 
 import argparse
 import math
 import sys
+from collections import Counter
 
 class wafer_layout(object):
 
@@ -259,6 +260,43 @@ class wafer_layout(object):
                 x += die_width
             y += die_height
 
+    def _layout(self, wafer_radius, die_width, die_height, die_wafer_horz_center=True, die_wafer_vert_center=True):
+        dies_x_left_y_bottom_tuples = []
+        x_0_off_dies = not die_wafer_horz_center
+        y_0_off_dies = not die_wafer_vert_center
+        if y_0_off_dies:
+            y = die_height
+        else:
+            y = die_height / 2
+        while y <= wafer_radius:
+            if x_0_off_dies:
+                x = die_width
+            else:
+                x = die_width / 2
+            x_max_2 = wafer_radius * wafer_radius - y * y
+            x_2 = x * x
+            die_width_2 = die_width * die_width
+            while x_2 <= x_max_2:
+                #print(f"A {-x} {-y}", file=sys.stderr)
+                dies_x_left_y_bottom_tuples.append((-x, -y))
+                if x >= die_width:
+                    #print(f"B {x - die_width} {-y}", file=sys.stderr)
+                    dies_x_left_y_bottom_tuples.append((x - die_width, -y))
+                if y >= die_height:
+                    #print(f"C {-x} {y - die_height}", file=sys.stderr)
+                    dies_x_left_y_bottom_tuples.append((-x, y - die_height))
+                if x >= die_width and y >= die_height:
+                    #print(f"D {x - die_width} {y - die_height}", file=sys.stderr)
+                    dies_x_left_y_bottom_tuples.append((x - die_width, y - die_height))
+                x_2 += 2 * x * die_width + die_width_2
+                x += die_width
+            y += die_height
+        if len(Counter(dies_x_left_y_bottom_tuples)) != len(dies_x_left_y_bottom_tuples):
+            raise Exception("wafer_layout._layout() returned a list with duplicate elements")
+        dies_x_left_y_bottom_tuples.sort()
+        return dies_x_left_y_bottom_tuples
+
+
     def main(self):
         parser = argparse.ArgumentParser(description="wafer_layout")
         parser.add_argument("--wafer-radius", "-r", type=float, help="Radius im mm of the wafer")
@@ -269,8 +307,11 @@ class wafer_layout(object):
             500001, 500101, 501001, 501101, 510001, 510101,
             500010, 500110, 501010, 501110, 510010, 510110,
             500011, 500111, 501011, 501111, 510011, 510111,
-            905050], help="Use old method")
+            6, 61, 62,
+            905050], help="Method")
         parser.add_argument("--repeat", "-p", type=int, default=1, help="Repetitions")
+        parser.add_argument("--no-die-wafer-horz-center", action='store_false', help="Do not lay a column of dies with the middle of the dies aligned with the middle of the wafer.")
+        parser.add_argument("--no-die-wafer-vert-center", action='store_false', help="Do not lay a row of dies with the midle of the dies aligned with the middle of the wafer.")
         args = parser.parse_args()
         # print(f"repeat = {args.repeat}", file=sys.stderr)
         #
@@ -321,6 +362,24 @@ class wafer_layout(object):
                 self._layout_die_aligned(args.wafer_radius, args.die_width, args.die_height, True, True)
         elif args.use_method >= 500000 and args.use_method <= 510111:
             self._layout_arrows(args.wafer_radius, args.die_width, args.die_height, int("0b" + str(args.use_method - 500000), 2))
+        elif args.use_method == 6:
+            print(self._layout(args.wafer_radius, args.die_width, args.die_height, die_wafer_horz_center=args.no_die_wafer_horz_center, die_wafer_vert_center=args.no_die_wafer_vert_center))
+        elif args.use_method == 61:
+            for i in range(10, 510, 5):
+                for j in range(i, 510, 5):
+                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=False)
+                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=True)
+                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=False)
+                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=True)
+                    print('.', end='')
+                    sys.stdout.flush()
+        elif args.use_method == 62:
+            for i in range(10, 510, 5):
+                for j in range(i, 510, 5):
+                    print(f"{i / 10} {j / 10} 0 0 {len(self._layout(150, i / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=False))}")
+                    print(f"{i / 10} {j / 10} 0 1 {len(self._layout(150, i / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=True))}")
+                    print(f"{i / 10} {j / 10} 1 0 {len(self._layout(150, i / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=False))}")
+                    print(f"{i / 10} {j / 10} 1 1 {len(self._layout(150, i / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=True))}")
         elif args.use_method == 905050:
             for i in range(10, 510, 5):
                 for j in range(i, 510, 5):
