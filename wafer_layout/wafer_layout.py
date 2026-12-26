@@ -367,12 +367,12 @@ class wafer_layout(object):
         elif args.use_method == 61:
             for i in range(10, 510, 5):
                 for j in range(i, 510, 5):
-                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=False)
-                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=True)
-                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=False)
-                    self._layout(150, 1 / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=True)
+                    self._layout(150, i / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=False)
+                    self._layout(150, i / 10, j / 10, die_wafer_horz_center=False, die_wafer_vert_center=True)
+                    self._layout(150, i / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=False)
+                    self._layout(150, i / 10, j / 10, die_wafer_horz_center=True, die_wafer_vert_center=True)
                     print('.', end='')
-                    sys.stdout.flush()
+                    # sys.stdout.flush()
         elif args.use_method == 62:
             for i in range(10, 510, 5):
                 for j in range(i, 510, 5):
