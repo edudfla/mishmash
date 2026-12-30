@@ -327,7 +327,7 @@ function plot_overhead_error_delta -a work_dir whole_data_csv
         set tics textcolor rgb 'green'
         # in ~/.config/gnuplot/qtterminal.conf, section '[view]': backgroundColor=black
         set object 1 rectangle from screen 0,0 to graph 1,1 fc rgb 'black' behind
-        # set x2tics textcolor rgb 'black'
+        set x2tics textcolor rgb 'green'
         # set y2tics textcolor rgb 'black'
         plot \
             data_1 using 1:2 title '$plot_base_name overhead' with linespoints \
