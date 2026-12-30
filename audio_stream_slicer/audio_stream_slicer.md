@@ -72,6 +72,13 @@ Notice that the duration and noise are critical to breaking the stream.
     import re
     import subprocess
     import sys
+    from types import ModuleType
+    from typing import Optional
+    readline: Optional[ModuleType]
+    try:
+        import readline
+    except ImportError:
+        readline = None
     #-------------------------------------------------------------------------------
     class Config(object):
         def __init__(self, audio_file: str, silencedetect_data: list):
