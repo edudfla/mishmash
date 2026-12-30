@@ -61,6 +61,9 @@ Notice that the duration and noise are critical to breaking the stream.
 2. To list the silence data: `ffmpeg -i 5-5-een-harde-wet-we-noemen-hem-terrorist-s12.m4a -af silencedetect=noise=0.05:duration=0.2 -f null - 1>5-5-een-harde-wet-we-noemen-hem-terrorist-s12-silence_data.txt 2>&1`
 3. To filter the interesting silence data: `rg -o -e '(?-u)\bsilence_(start|end|duration): [0-9.]+' -I -N 5-5-een-harde-wet-we-noemen-hem-terrorist-s12-silence_data.txt | less -INRS`
 4. To play: `timeout (math 7.28575 - 3.237708 + .5)s ffplay -vn -nodisp -loop 1 -ss 3.237708 -t (math 7.28575 - 3.237708) 5-5-een-harde-wet-we-noemen-hem-terrorist-s12.m4a`
+
+## Script to play interactively (mainly based on [Building a small REPL in Python](https://bernsteinbear.com/blog/simple-python-repl/))
+
 ```python
     #!/usr/bin/env python3
     # script begin 000
@@ -84,7 +87,7 @@ Notice that the duration and noise are critical to breaking the stream.
         def __init__(self, audio_file: str, silencedetect_data: list):
             self.audio_file: str = audio_file
             self.silencedetect_data: list = silencedetect_data
-    
+
     class Repl(code.InteractiveConsole):
 
         def __init__(self, config: Config):
@@ -97,6 +100,14 @@ Notice that the duration and noise are critical to breaking the stream.
             self._audio_starts.pop()
             self._audio_ends = [t[1] for t in config.silencedetect_data if t[0] == "start"]
             self._pre_post_silences = ["0"] + [t[1] for t in config.silencedetect_data if t[0] == "duration"]
+            self._atempo = 1.0
+            self._asetrate = self.get_sample_rate()
+            self._asetrate_default = self._asetrate
+
+        def get_sample_rate(self):
+            a = subprocess.Popen(["ffprobe", "-v", "quiet", "-print_format", "flat", "-show_streams", self._config.audio_file], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            b, c = a.communicate()
+            return int(re.findall(r"(?am)streams.stream.0.sample_rate=\"(.*)\"$", b.decode("utf-8"))[0])
 
         def runsource(self, source, filename="<input>", symbol="single"):
             if source.lower() in ['q', 'quit', 'x', 'exit']:
@@ -114,11 +125,25 @@ Notice that the duration and noise are critical to breaking the stream.
                     if leading_silence > 0.5:
                         leading_silence = 0.5
                     ffplay_t = float(self._audio_ends[interval]) - ffplay_ss + leading_silence
-                    ffplay_cmd = ["ffplay", "-vn", "-nodisp", "-loop", "1", "-ss", str(ffplay_ss), "-t", str(ffplay_t), self._config.audio_file]
+                    # ffplay_cmd = ["ffplay", "-v", "quiet", "-vn", "-nodisp", "-loop", "1", "-ss", str(ffplay_ss), "-t", str(ffplay_t)]
+                    ffplay_cmd = ["ffplay", "-v", "quiet", "-vn", "-nodisp", "-loop", "1"]
+                    # ffplay_cmd = ["ffplay", "-loop", "1"]
+                    ffplay_af = f"atrim=start={ffplay_ss}:duration={ffplay_t}"
+                    if 1.0 != self._atempo:
+                        ffplay_af += f",atempo={self._atempo}"
+                    if self._asetrate != self._asetrate_default:
+                        ffplay_af += f",asetrate={self._asetrate}"
+                    ffplay_cmd += ["-af", ffplay_af]
+                    ffplay_cmd.append(self._config.audio_file)
                     print(' '.join(ffplay_cmd))
                     ffplay = subprocess.Popen(ffplay_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    # ffplay.communicate()
+                    # ffplay.wait()
+                    #
+                    # TODO: find a better way to handle ffplay instead of using wait with timeout.
+                    # wait without timeout hangs.
                     try:
-                        ffplay.wait(float(ffplay_t))
+                        ffplay.wait(float((self._asetrate_default * ffplay_t ) / (self._asetrate * self._atempo)))
                     except subprocess.TimeoutExpired as e:
                         ffplay.terminate()
             elif source[:3] == 'pi ':
@@ -141,11 +166,20 @@ Notice that the duration and noise are critical to breaking the stream.
                 if leading_silence > 0.5:
                     leading_silence = 0.5
                 ffplay_t = float(self._audio_ends[j]) - ffplay_ss + leading_silence
-                ffplay_cmd = ["ffplay", "-vn", "-nodisp", "-loop", "1", "-ss", str(ffplay_ss), "-t", str(ffplay_t), self._config.audio_file]
+                # ffplay_cmd = ["ffplay", "-v", "quiet", "-vn", "-nodisp", "-loop", "1", "-ss", str(ffplay_ss), "-t", str(ffplay_t)]
+                ffplay_cmd = ["ffplay", "-v", "quiet", "-vn", "-nodisp", "-loop", "1"]
+                # ffplay_cmd = ["ffplay", "-loop", "1"]
+                ffplay_af = f"atrim=start={ffplay_ss}:duration={ffplay_t}"
+                if 1.0 != self._atempo:
+                    ffplay_af += f",atempo={self._atempo}"
+                if self._asetrate != self._asetrate_default:
+                    ffplay_af += f",asetrate={self._asetrate}"
+                ffplay_cmd += ["-af", ffplay_af]
+                ffplay_cmd.append(self._config.audio_file)
                 print(' '.join(ffplay_cmd))
                 ffplay = subprocess.Popen(ffplay_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 try:
-                    ffplay.wait(float(ffplay_t))
+                    ffplay.wait(float((self._asetrate_default * ffplay_t ) / (self._asetrate * self._atempo)))
                 except subprocess.TimeoutExpired as e:
                     ffplay.terminate()
             elif source == 'n':
@@ -163,7 +197,7 @@ Notice that the duration and noise are critical to breaking the stream.
                 for i, j in enumerate(lst[:n]):
                     print(i, j[2], j[1], j[0])
             elif source == 'h':
-                print("""
+                print(f"""
                 h - help
                 q - quit
                 n - number of segments
@@ -171,7 +205,13 @@ Notice that the duration and noise are critical to breaking the stream.
                 t # - list top # intervals ordered by duration
                 b # - list bottom # intervals ordered by duration
                 pi # # - play interval # to #
+                atempo v - set atempo value (current = {self._atempo})
+                asetrate v - set bitrate (current = {self._asetrate}, stream is {self._asetrate_default})
                 """)
+            elif source[:7] == "atempo ":
+                self._atempo = float(source[7:])
+            elif source[:9] == "asetrate ":
+                self._asetrate = float(source[9:])
 
     @click.command("play_slices")
     @click.option('-a', '--audio-file', help="Path to the audio file")
@@ -197,13 +237,9 @@ Notice that the duration and noise are critical to breaking the stream.
             silence_detect_raw_data = stderr_data
         else:
             silence_detect_raw_data = open(silence_data_txt_path).read()
-        # print(len(silence_detect_raw_data))
         interesting_data = re.findall(r'(?am)\bsilence_(start|end|duration): ([0-9.+-]+)', silence_detect_raw_data)
-        # print(len(interesting_data))
-        print(interesting_data[0:3])
-        # https://bernsteinbear.com/blog/simple-python-repl/
         Repl(Config(audio_file, interesting_data)).interact(banner="type h<ENTER> for help", exitmsg="")
-            
+
     #-------------------------------------------------------------------------------
     if __name__ == "__main__":
         play_slices(prog_name="play_slices.py")
@@ -230,9 +266,9 @@ Notice that the duration and noise are critical to breaking the stream.
     srwxrwxr-x 1 edudfla edudfla 0 Dec 29 22:11 /run/user/1000/wayland-0=
     > cat /proc/driver/nvidia/version
     NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.196.11  Sat Nov 14 01:55:18 UTC 2026
-    GCC version:  
+    GCC version:
     > nvidia-smi
-    Tue Dec 29 23:04:26 2026       
+    Tue Dec 29 23:04:26 2026
     +-----------------------------------------------------------------------------------------+
     | NVIDIA-SMI 580.196.11             Driver Version: 580.196.11     CUDA Version: 13.0     |
     +-----------------------------------------+------------------------+----------------------+
