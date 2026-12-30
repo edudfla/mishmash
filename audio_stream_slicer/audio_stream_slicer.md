@@ -83,27 +83,30 @@ Notice that the duration and noise are critical to breaking the stream.
         def __init__(self, config: Config):
             super().__init__()
             self._config = config
-            self._starts = [t for t in config.silencedetect_data if t[0] == "start"]
-            self._ends = [t for t in config.silencedetect_data if t[0] == "end"]
-            self._durations = [t for t in config.silencedetect_data if t[0] == "duration"]
+            #
+            # It is presumed that the stream finishes in a silent interval.
+            #
+            self._audio_starts = ["0"] + [t[1] for t in config.silencedetect_data if t[0] == "end"]
+            self._audio_starts.pop()
+            self._audio_ends = [t[1] for t in config.silencedetect_data if t[0] == "start"]
+            self._pre_post_silences = ["0"] + [t[1] for t in config.silencedetect_data if t[0] == "duration"]
 
         def runsource(self, source, filename="<input>", symbol="single"):
             if source.lower() in ['q', 'quit', 'x', 'exit']:
                 sys.exit(0)
             if source[:2] == 'p ':
                 interval = int(source[2:])
-                if interval < len(self._starts):
-                    print(self._starts[interval])
-                    ffplay_ss = 0
-                    if interval > 0:
-                        trailing_silence = float(self._durations[interval - 1][1])
-                        if trailing_silence > 0.5:
-                            trailing_silence = 0.5
-                        ffplay_ss = float(self._ends[interval - 1][1]) - trailing_silence
-                    leading_silence = float(self._durations[interval][1])
+                if interval < len(self._audio_ends):
+                    trailing_silence = float(self._pre_post_silences[interval])
+                    if trailing_silence > 0.5:
+                        trailing_silence = 0.5
+                    ffplay_ss = float(self._audio_starts[interval])
+                    if ffplay_ss > trailing_silence:
+                        ffplay_ss -= trailing_silence
+                    leading_silence = float(self._pre_post_silences[interval + 1])
                     if leading_silence > 0.5:
                         leading_silence = 0.5
-                    ffplay_t = float(self._starts[interval][1]) - float(ffplay_ss) + leading_silence
+                    ffplay_t = float(self._audio_ends[interval]) - ffplay_ss + leading_silence
                     ffplay_cmd = ["ffplay", "-vn", "-nodisp", "-loop", "1", "-ss", str(ffplay_ss), "-t", str(ffplay_t), self._config.audio_file]
                     print(' '.join(ffplay_cmd))
                     ffplay = subprocess.Popen(ffplay_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -111,14 +114,56 @@ Notice that the duration and noise are critical to breaking the stream.
                         ffplay.wait(float(ffplay_t))
                     except subprocess.TimeoutExpired as e:
                         ffplay.terminate()
+            elif source[:3] == 'pi ':
+                a = source.split(' ')
+                if len(a) != 3:
+                    return
+                i = int(a[1])
+                if i < 0:
+                    return
+                j = int(a[2])
+                if j >= len(self._audio_ends):
+                    return
+                trailing_silence = float(self._pre_post_silences[i])
+                if trailing_silence > 0.5:
+                    trailing_silence = 0.5
+                ffplay_ss = float(self._audio_starts[i])
+                if ffplay_ss > trailing_silence:
+                    ffplay_ss -= trailing_silence
+                leading_silence = float(self._pre_post_silences[j + 1])
+                if leading_silence > 0.5:
+                    leading_silence = 0.5
+                ffplay_t = float(self._audio_ends[j]) - ffplay_ss + leading_silence
+                ffplay_cmd = ["ffplay", "-vn", "-nodisp", "-loop", "1", "-ss", str(ffplay_ss), "-t", str(ffplay_t), self._config.audio_file]
+                print(' '.join(ffplay_cmd))
+                ffplay = subprocess.Popen(ffplay_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    ffplay.wait(float(ffplay_t))
+                except subprocess.TimeoutExpired as e:
+                    ffplay.terminate()
             elif source == 'n':
-                print(len(self._starts))
+                print(len(self._audio_ends))
+            elif source[:2] == 't ':
+                n = int(source[2:])
+                lst = [(float(t_i_t_f[1]) - float(t_i_t_f[0]), t_i_t_f[0], i) for i, t_i_t_f in enumerate(zip(self._audio_starts, self._audio_ends))]
+                lst.sort()
+                for i, j in enumerate(lst[-n:]):
+                    print(i, j[2], j[1], j[0])
+            elif source[:2] == 'b ':
+                n = int(source[2:])
+                lst = [(float(t_i_t_f[1]) - float(t_i_t_f[0]), t_i_t_f[0], i) for i, t_i_t_f in enumerate(zip(self._audio_starts, self._audio_ends))]
+                lst.sort()
+                for i, j in enumerate(lst[:n]):
+                    print(i, j[2], j[1], j[0])
             elif source == 'h':
                 print("""
                 h - help
                 q - quit
                 n - number of segments
-                p # - play segment
+                p # - play segment #
+                t # - list top # intervals ordered by duration
+                b # - list bottom # intervals ordered by duration
+                pi # # - play interval # to #
                 """)
 
     @click.command("play_slices")
